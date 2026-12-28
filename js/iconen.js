@@ -1,11 +1,12 @@
 // Alle iconen als lijntekening op 24 x 24; gebruikt in de knoppen en op de kaart.
 const P = {
+  piste: '<path d="M8.5 3.5c5.5 1.4 7.6 3.9 4.6 6.6s-6.3 4-3.6 6.6c1.6 1.5 3.6 2.4 6 3.8"/>', wissel2: '<path d="M4 9h15M15.5 5.5L19 9l-3.5 3.5M20 16H5M8.5 12.5L5 16l3.5 3.5"/>', top2: '<path d="M2.8 20.2L9.6 9.6l3.7 5.6 2.3-3.4 5.6 8.4zM9.6 9.6V3.2l5 2-5 2"/>',
   zoek: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
   sluit: '<path d="M6 6l12 12M18 6L6 18"/>',
   terug: '<path d="M14.5 5.5L8 12l6.5 6.5"/>',
   gps: '<path d="M20.5 3.5L3.5 10.6l7.3 2.6 2.6 7.3z"/>',
   berg: '<path d="M2.5 19L9 7.5l4 6.5 2.4-3.6L21.5 19z"/><path d="M7 11l2 1.6 2-1.6"/>',
-  lagen: '<path d="M4 7h16M7 12h10M10 17h4"/>',
+  lagen: '<path d="M12 3.6l8.6 4.6L12 12.8 3.4 8.2zM4.6 12.2L12 16.2l7.4-4M4.6 16L12 20l7.4-4"/>',
   kaart: '<path d="M3.5 6l5.5-2 6 2 5.5-2v14l-5.5 2-6-2-5.5 2zM9 4v14M15 6v14"/>',
   route: '<circle cx="6" cy="18" r="2.4"/><circle cx="18" cy="6" r="2.4"/><path d="M8.4 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.6"/>',
   open: '<path d="M4 6.5l1.6 1.6L8.6 5M4 12.5l1.6 1.6 3-3.1M4 18.5l1.6 1.6 3-3.1M12 6.5h8.5M12 12.5h8.5M12 18.5h8.5"/>',
@@ -45,7 +46,7 @@ const P = {
 export const icoon = (n, k = '') => `<svg class="ic ${k}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || P.info}</svg>`;
 
 const beeld = (svg, w, h) => new Promise((ok, mis) => { const i = new Image(w, h); i.onload = () => ok(i); i.onerror = mis; i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });
-const ink = '#10233d';
+const ink = '#33425c';
 function speld(naam, bg, fg, rand, vorm, kruis) {
   const s = 26, r = vorm === 'rond' ? 11.5 : 7;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${s * 3}" height="${s * 3}" viewBox="0 0 ${s} ${s}"><rect x="1.5" y="1.5" width="${s - 3}" height="${s - 3}" rx="${r}" fill="${bg}" stroke="${rand}" stroke-width="1.6"/><g transform="translate(5.2 5.2) scale(.65)" fill="none" stroke="${fg}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">${P[naam]}</g>${kruis ? `<path d="M4 22L22 4" stroke="#fff" stroke-width="4.4"/><path d="M4 22L22 4" stroke="#c3352b" stroke-width="2.4" stroke-linecap="round"/>` : ''}</svg>`;
@@ -54,12 +55,12 @@ export async function kaartBeelden(map) {
   const zet = async (id, svg, w, h, o = { pixelRatio: 3 }) => { const i = await beeld(svg, w * 3, h * 3); if (!map.hasImage(id)) map.addImage(id, i, o); };
   const l = [];
   for (const n of ['gondel', 'kabelbaan', 'stoeltjeslift', 'sleeplift', 'touwlift', 'loopband']) {
-    l.push(zet('l-' + n, speld(n, ink, '#fff', '#fff', 'vak'), 26, 26), zet('l-' + n + '-d', speld(n, '#8b97a8', '#fff', '#fff', 'vak', true), 26, 26));
+    l.push(zet('l-' + n, speld(n, ink, '#fff', '#fff', 'vak'), 26, 26), zet('l-' + n + '-d', speld(n, '#a3abb8', '#fff', '#fff', 'vak', true), 26, 26));
   }
-  const stip = { eten: '#a4480c', wc: '#3c5b85', hulp: '#c02032', winkel: '#5a4a86', ski: '#5a4a86', bus: '#2c6b74', uitzicht: '#3c5b85' };
+  const stip = { eten: '#ef7d00', wc: '#5e5ce6', hulp: '#ff3b30', winkel: '#d6409f', ski: '#1f9fd1', bus: '#0071e3', uitzicht: '#2a9d4a' };
   for (const [n, k] of Object.entries(stip)) l.push(zet('p-' + n, speld(n, k, '#fff', '#fff', 'rond'), 26, 26));
   l.push(zet('p-top', `<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 12 12"><path d="M6 2l4.6 8H1.4z" fill="#33415a" stroke="#fff" stroke-width="1.2"/></svg>`, 12, 12));
   l.push(zet('pijl', `<svg xmlns="http://www.w3.org/2000/svg" width="42" height="42" viewBox="0 0 14 14"><path d="M4.4 2.8L9.4 7l-5 4.2" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>`, 14, 14));
-  l.push(zet('rpijl', `<svg xmlns="http://www.w3.org/2000/svg" width="66" height="66" viewBox="0 0 22 22"><path d="M5 3.4L18.4 11 5 18.6 8 11z" fill="#10233d" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>`, 22, 22));
+  l.push(zet('rpijl', `<svg xmlns="http://www.w3.org/2000/svg" width="66" height="66" viewBox="0 0 22 22"><path d="M5 3.4L18.4 11 5 18.6 8 11z" fill="#1d1d1f" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>`, 22, 22));
   await Promise.all(l);
 }

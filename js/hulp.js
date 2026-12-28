@@ -14,5 +14,5 @@ export const nuSec = (d = new Date()) => { const [h, m, s] = new Intl.DateTimeFo
 export const minNaarTijd = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(Math.round(m % 60)).padStart(2, '0');
 export const bewaar = (k, v) => { try { localStorage.setItem('pk.' + k, JSON.stringify(v)); } catch { /* vol of geblokkeerd */ } };
 export const haal = (k, d) => { try { const v = localStorage.getItem('pk.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } };
-export const KLEUR = { groen: '#1b8a4b', blauw: '#1565c8', rood: '#d21f2f', zwart: '#15171c', vrij: '#c76a00', geen: '#5d6c84' };
+export const KLEUR = { groen: '#1f9d4d', blauw: '#0a6ae0', rood: '#e02432', zwart: '#1c1c1e', vrij: '#e07800', geen: '#7a8597' };
 export const KLEURNAAM = { groen: 'Groen', blauw: 'Blauw', rood: 'Rood', zwart: 'Zwart', vrij: 'Freeride', geen: 'Verbinding' };

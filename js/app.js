@@ -21,11 +21,17 @@ const VOLG = ['Châtel', 'Avoriaz', 'Montriond', 'Morzine', 'Les Gets', 'Torgon'
 // ---------- kleine bouwstenen
 const kleurVan = p => p.kleur || 'geen';
 const pnaam = p => p.naam || (p.soort === 'verbinding' || !p.kleur ? 'Verbindingsstuk' : `${KLEURNAAM[p.kleur]}e piste zonder naam`.replace('Groene', 'Groene').replace('Roode', 'Rode').replace('Freeridee', 'Freeride'));
-const bord = (k, t = '') => `<span class="bord" style="--k:${KLEUR[k]}">${t}</span>`;
-const vak = i => `<span class="bord vk">${icoon(i)}</span>`;
+const TEGEL = { eten: '#ef7d00', wc: '#5e5ce6', hulp: '#ff3b30', winkel: '#d6409f', ski: '#1f9fd1', bus: '#0071e3', uitzicht: '#2a9d4a', berg: '#7d6b5d', punt: '#ff3b30', gps: '#007aff', lopen: '#8e8e93', wissel: '#8e8e93', camera: '#0071e3' };
+const bord = k => `<span class="bord" style="--k:${KLEUR[k]}">${icoon(k === 'geen' ? 'wissel2' : 'piste')}</span>`;
+const vak = i => `<span class="bord vk" style="--k:${TEGEL[i] || '#33425c'}">${icoon(i)}</span>`;
+const kop = (teken, titel, onder) => `<div class="kop">${teken}<div><h2>${titel}</h2><p>${onder}</p></div></div>`;
+const knopA = (doe, i, t, o = {}) => `<button class="a ${o.hoofd ? 'hoofd' : ''}" data-do="${doe}"${o.lang ? ` aria-label="${o.lang}"` : ''}${o.aan != null ? ` aria-pressed="${o.aan}"` : ''}>${icoon(i)}${t}</button>`;
+const seg = l => `<div class="seg"><i style="--v:${l.length};--n:${Math.max(0, l.findIndex(x => x[2]))}"></i>${l.map(([doe, t, aan]) => `<button data-do="${doe}" class="${aan ? 'aan' : ''}" aria-current="${!!aan}">${t}</button>`).join('')}</div>`;
+const schakel = (doe, aan, t, o = {}) => `<button class="schakel" data-do="${doe}" aria-pressed="${!!aan}">${o.teken || ''}<span class="m"><b>${t}</b>${o.uitleg ? `<small>${o.uitleg}</small>` : ''}</span></button>`;
+const leegte = (i, t, u) => `<div class="leegte">${icoon(i)}<b>${t}</b>${u}</div>`;
 const STN = { o: 'Open', d: 'Dicht', m: 'Deels open', w: 'Wordt klaargemaakt' };
 const st = (s, t) => `<span class="st ${s || 'x'}">${t || STN[s] || 'Stand onbekend'}</span>`;
-const maat = (n, w) => `<div><b>${w}</b><span>${n}</span></div>`;
+const maat = (n, w) => `<div><span>${n}</span><b>${w}</b></div>`;
 const tip = (t, k = '', i = 'let') => `<div class="tip ${k}">${icoon(i)}<div>${t}</div></div>`;
 const versheid = t => { if (!t) return ''; const d = new Date(t); return dag(d) === dag(new Date()) ? 'stand van ' + klok(d) : 'laatste stand is van ' + datum(d); };
 const liftTijd = s => s && s.van != null ? `${minNaarTijd(s.van)}–${s.tot != null ? minNaarTijd(s.tot) : '?'}` : '';
@@ -37,44 +43,91 @@ function melding(t, knop, doe, ms = 5000) {
   if (ms) melding.t = setTimeout(() => { m.hidden = true; }, ms);
 }
 
-// ---------- blad
+// een vraag in beeld, met of zonder invoerveld; geeft null bij annuleren
+function vraag(titel, tekst, { invoer, ok = 'OK', gevaar } = {}) {
+  return new Promise(klaar => {
+    const v = document.createElement('div'); v.id = 'vraag';
+    v.innerHTML = `<form role="alertdialog" aria-label="${esc(titel)}"><h3>${esc(titel)}</h3>${tekst ? `<p>${esc(tekst)}</p>` : ''}${invoer != null ? `<input maxlength="40" autocomplete="off" aria-label="${esc(titel)}" value="${esc(invoer)}">` : ''}<div><button type="button" class="k nee">Annuleer</button><button class="k ${gevaar ? 'gevaar' : 'hoofd'}">${esc(ok)}</button></div></form>`;
+    const weg = w => { v.remove(); klaar(w); }, i = $('input', v); $('.nee', v).onclick = () => weg(null); v.onclick = e => { if (e.target === v) weg(null); }; v.onkeydown = e => { if (e.key === 'Escape') weg(null); };
+    $('form', v).onsubmit = e => { e.preventDefault(); weg(i ? i.value.trim() || null : true); };
+    document.body.append(v); if (i) { i.focus(); i.select(); } else $(gevaar ? '.nee' : '.hoofd', v).focus({ preventScroll: true }); geschiedenis();
+  });
+}
+
+// ---------- blad: komt van onderen, half of helemaal open, en volgt je vinger
 const blad = $('#blad'), inhoud = $('#inhoud');
 let bladOp = null;
-function toon(html, o = {}) {
-  const zelfde = o.id && bladOp === o.id, sc = inhoud.scrollTop;
-  inhoud.innerHTML = html; blad.hidden = false; bladOp = o.id || null;
-  if (!zelfde) { blad.classList.toggle('vol', !!o.vol); inhoud.scrollTop = 0; blad.style.animation = 'none'; blad.offsetWidth; blad.style.animation = ''; } else inhoud.scrollTop = sc;
-  maatBlad();
+const B = { open: false, vol: false, y: 0, weg: 0 };
+const smal = () => !matchMedia('(min-width: 820px), (min-width: 600px) and (max-height: 500px)').matches, balkHoog = () => innerHeight - $('#balk').getBoundingClientRect().top;
+function standen() {
+  const hoog = blad.offsetHeight, alles = inhoud.offsetTop + (inhoud.firstElementChild?.offsetHeight || 0) + parseFloat(getComputedStyle(inhoud).paddingBottom) + 2;
+  const vol = Math.max(0, hoog - alles); return { hoog, vol, half: Math.max(vol, hoog - Math.round(innerHeight * .57)) };
 }
-function maatBlad() {
-  document.body.classList.toggle('blad-open', !blad.hidden);
-  const h = blad.hidden ? 0 : blad.offsetHeight, smal = innerWidth < 820;
-  document.body.classList.toggle('blad-hoog', smal && h > innerHeight * .52);
-  document.documentElement.style.setProperty('--op', smal ? h + 'px' : '0px');
+function zetBlad(y, veer = true) {
+  B.y = y; const mob = smal(), op = B.open && mob ? blad.offsetHeight - y : 0, b = document.body.classList;
+  b.toggle('sleept', !veer); blad.style.transform = mob ? `translate3d(0,${y.toFixed(1)}px,0)` : '';
+  b.toggle('blad-open', B.open); b.toggle('blad-hoog', op > innerHeight * .62); document.documentElement.style.setProperty('--op', Math.max(0, op - balkHoog()) + 'px');
+}
+function schik(veer = true) {
+  if (!B.open) return zetBlad(blad.offsetHeight + 40, veer);
+  const m = standen(); blad.classList.toggle('vol', B.vol); if (!B.vol && smal()) inhoud.scrollTop = 0; zetBlad(B.vol ? m.vol : m.half, veer);
+}
+const zetHalf = () => { B.vol = false; schik(); };
+const maatKijk = new ResizeObserver(() => { if (B.open && !B.sleep) schik(); });
+function toon(html, o = {}) {
+  const zelfde = B.open && !!o.id && bladOp === o.id, sc = inhoud.scrollTop, was = new Map(), glij = zelfde ? [...inhoud.querySelectorAll('.seg > i')].map(e => e.style.getPropertyValue('--n')) : [];
+  if (zelfde) inhoud.querySelectorAll('[aria-pressed]').forEach(e => was.set(e.dataset.do, e.getAttribute('aria-pressed')));
+  inhoud.innerHTML = `<div class="bin${zelfde ? '' : ' nieuw'}">${html}</div>`; bladOp = o.id || null; clearTimeout(B.weg);
+  // schuifjes beginnen op hun oude plek, zodat je ze ziet bewegen
+  const na = []; inhoud.querySelectorAll('.seg > i').forEach((e, i) => { const n = e.style.getPropertyValue('--n'); if (glij[i] != null && glij[i] !== n) { e.style.setProperty('--n', glij[i]); na.push(() => e.style.setProperty('--n', n)); } });
+  inhoud.querySelectorAll('[aria-pressed]').forEach(e => { const n = e.getAttribute('aria-pressed'), w = was.get(e.dataset.do); if (w != null && w !== n) { e.setAttribute('aria-pressed', w); na.push(() => e.setAttribute('aria-pressed', n)); } });
+  if (na.length) { inhoud.offsetWidth; na.forEach(f => f()); }
+  if (!B.open) { blad.hidden = false; zetBlad(blad.offsetHeight + 40, false); blad.offsetWidth; B.open = true; }
+  if (!zelfde) B.vol = !!o.vol;
+  schik(); inhoud.scrollTop = zelfde ? sc : 0; maatKijk.disconnect(); maatKijk.observe(inhoud.firstElementChild); geschiedenis();
 }
 function sluit(naarKaart = true) {
-  blad.hidden = true; bladOp = null; maatBlad(); map.getSource('keuze').setData(fc([])); map.getSource('spoor').setData(fc([]));
+  if (B.open) { B.open = false; B.vol = false; bladOp = null; schik(); B.weg = setTimeout(() => { blad.hidden = true; }, smal() ? 450 : 0); }
+  map.getSource('keuze').setData(fc([])); map.getSource('spoor').setData(fc([]));
   if (naarKaart) tabAan('kaart');
 }
-const ruimte = () => innerWidth < 820 ? { top: 120, left: 40, right: 74, bottom: 40 + Math.min(blad.hidden ? 0 : blad.offsetHeight, innerHeight * .5) } : { top: 60, left: 460, right: 90, bottom: 60 };
+const ruimte = () => smal() ? { top: 120, left: 40, right: 74, bottom: 40 + Math.max(balkHoog(), B.open ? Math.min(blad.offsetHeight - B.y, innerHeight * .57) : 0) } : { top: 60, left: 440, right: 90, bottom: 60 };
 function pas(cs, z = 15.2) {
-  const b = new ml.LngLatBounds(); cs.forEach(c => b.extend(c)); map.fitBounds(b, { padding: ruimte(), maxZoom: z, duration: 700, pitch: map.getPitch(), bearing: map.getBearing() });
+  const b = new ml.LngLatBounds(); cs.forEach(c => b.extend(c)); map.fitBounds(b, { padding: ruimte(), maxZoom: z, duration: 900, pitch: map.getPitch(), bearing: map.getBearing() });
 }
-{ // slepen aan de greep
-  let y0 = null, h0 = 0, g = $('#greep');
-  g.addEventListener('pointerdown', e => { y0 = e.clientY; h0 = blad.offsetHeight; g.setPointerCapture(e.pointerId); });
-  g.addEventListener('pointermove', e => { if (y0 == null) return; const d = e.clientY - y0; blad.style.transform = d > 0 ? `translateY(${d}px)` : ''; if (d < -30) { blad.classList.add('vol'); } });
-  g.addEventListener('pointerup', e => { const d = e.clientY - y0; y0 = null; blad.style.transform = ''; if (d > 70) blad.classList.contains('vol') && d < innerHeight * .45 ? blad.classList.remove('vol') : sluit(); else if (Math.abs(d) < 6) blad.classList.toggle('vol'); maatBlad(); });
+{
+  let s = null, net_ = 0; const nu = () => performance.now();
+  const begin = (x, y, doel) => { s = { x, y, b: B.y, ly: y, lt: nu(), v: 0, m: standen(), in: !!doel.closest('#inhoud'), zij: !!doel.closest('.uren,.dagen,.maten') }; };
+  const beweeg = (e, x, y) => {
+    if (!s || !smal() || !B.open) return; const dx = x - s.x, dy = y - s.y;
+    if (!s.k) { if (Math.abs(dx) < 3 && Math.abs(dy) < 3) return; s.k = s.zij && Math.abs(dx) > Math.abs(dy) ? 'zij' : B.vol && s.in && (dy < 0 || inhoud.scrollTop > 0) ? 'rol' : 'sleep'; }
+    if (s.k !== 'sleep') return; if (e.cancelable) e.preventDefault(); B.sleep = true;
+    const n = nu(); s.v = .7 * (y - s.ly) / Math.max(1, n - s.lt) + .3 * s.v; s.ly = y; s.lt = n;
+    const w = s.b + dy; zetBlad(w < s.m.vol ? s.m.vol - (s.m.vol - w) * .16 : w, false);
+  };
+  const eind = () => {
+    const q = s; s = null; if (q?.k !== 'sleep') return; B.sleep = false; net_ = nu();
+    const v = nu() - q.lt > 90 ? 0 : q.v, doel = B.y + v * 170, m = q.m, op = [m.hoog, m.half, m.vol].sort((a, b) => Math.abs(a - doel) - Math.abs(b - doel))[0];
+    if (op === m.hoog) { document.body.classList.remove('sleept'); return DOE.dicht(); } if (m.vol !== m.half) B.vol = op === m.vol; schik();
+  };
+  blad.addEventListener('touchstart', e => { if (e.touches.length === 1) begin(e.touches[0].clientX, e.touches[0].clientY, e.target); else s = null; }, { passive: true });
+  blad.addEventListener('touchmove', e => beweeg(e, e.touches[0].clientX, e.touches[0].clientY), { passive: false }); blad.addEventListener('touchend', eind); blad.addEventListener('touchcancel', eind);
+  const g = $('#greep'); g.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') { begin(e.clientX, e.clientY, g); g.setPointerCapture(e.pointerId); } });
+  g.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') beweeg(e, e.clientX, e.clientY); }); g.addEventListener('pointerup', e => { if (e.pointerType === 'mouse') eind(); });
+  g.addEventListener('click', () => { if (nu() - net_ > 300) { B.vol = !B.vol; schik(); } });
+  const open_ = () => { if (smal() && !B.vol) { B.vol = true; schik(); } };
+  blad.addEventListener('wheel', e => { if (e.deltaY > 0) open_(); }, { passive: true });
+  inhoud.addEventListener('focusin', e => { if (e.target.matches(':focus-visible') && e.target.getBoundingClientRect().bottom > innerHeight - balkHoog()) open_(); });
 }
-function tabAan(t) { S.tab = t; document.querySelectorAll('#balk button').forEach(b => b.classList.toggle('aan', b.dataset.do === 'tab:' + t)); }
+function tabAan(t) { S.tab = t; document.querySelectorAll('#balk button').forEach((b, i) => { const a = b.dataset.do === 'tab:' + t; b.classList.toggle('aan', a); if (a) { b.setAttribute('aria-current', 'page'); $('#balk').style.setProperty('--n', i); } else b.removeAttribute('aria-current'); }); }
 
 // ---------- piste
 function profiel(p) {
-  const z = p.prof, n = z.length, W = 340, H = 84, lo = Math.min(...z), hi = Math.max(...z), sp = Math.max(hi - lo, 30);
-  const x = i => 4 + i / (n - 1) * (W - 8), y = v => 14 + (1 - (v - lo) / sp) * (H - 34);
+  const z = p.prof, n = z.length, W = 340, H = 92, lo = Math.min(...z), hi = Math.max(...z), sp = Math.max(hi - lo, 30), k = KLEUR[kleurVan(p)] === KLEUR.zwart ? 'var(--label)' : KLEUR[kleurVan(p)];
+  const x = i => 2 + i / (n - 1) * (W - 4), y = v => 16 + (1 - (v - lo) / sp) * (H - 34);
   const pt = z.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`), d = p.len / (n - 1); let vl = '';
   for (let i = 0; i < n - 1; i++) if ((z[i] - z[i + 1]) / d < .045) vl += `M${pt[i]}L${pt[i + 1]}`;
-  return `<div class="prof"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Hoogteprofiel van ${hi} naar ${lo} meter"><path d="M4,${H - 14}L${pt.join('L')}L${W - 4},${H - 14}Z" fill="${KLEUR[kleurVan(p)]}" opacity=".14"/><path d="M${pt.join('L')}" fill="none" stroke="${KLEUR[kleurVan(p)]}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/><path d="${vl}" fill="none" stroke="#ff9d00" stroke-width="4.5" stroke-linecap="round"/><text x="4" y="10">${getal(z[0])} m</text><text x="${W - 4}" y="${H - 2}" text-anchor="end">${getal(z[n - 1])} m</text></svg></div>`;
+  return `<div class="groep pad"><div class="profkop"><span>Hoogteprofiel</span>${vl ? '<span><i></i>vlak</span>' : ''}</div><div class="prof"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Hoogteprofiel van ${hi} naar ${lo} meter"><defs><linearGradient id="pv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${k};stop-opacity:.32"/><stop offset="1" style="stop-color:${k};stop-opacity:.02"/></linearGradient></defs><path d="M2,${H - 14}L${pt.join('L')}L${W - 2},${H - 14}Z" fill="url(#pv)"/><path d="M${pt.join('L')}" fill="none" style="stroke:${k}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/><path d="${vl}" fill="none" stroke="#ff9500" stroke-width="4" stroke-linecap="round"/><text x="2" y="9">${getal(z[0])} m</text><text x="${W - 2}" y="${H - 2}" text-anchor="end">${getal(z[n - 1])} m</text></svg></div></div>`;
 }
 function toonPiste(id, vlieg) {
   const p = D.pd.pistes[id], s = stand.piste(id), delen = stand.pisteDelen(id), k = kleurVan(p);
@@ -85,12 +138,12 @@ function toonPiste(id, vlieg) {
   const uitleg = !delen.length ? 'De officiële site noemt deze piste niet apart' : oud ? versheid(delen[0].t) : versheid(delen[0].t);
   let l = '';
   if (delen.length > 1 && !oud) l = `<ul>${delen.map(d => `<li><span>${esc(d.naam)}</span>${st(d.s)}</li>`).join('')}</ul>`;
-  const rel = p.vlak >= 80 ? tip(`${meters(p.vlak)} vlak (oranje in het profiel). Hou op je snowboard vaart voordat je daar bent.`) : '';
-  toon(`<div class="kop">${bord(k)}<div><h2>${esc(pnaam(p))}</h2><p>${k === 'geen' ? 'Verbinding' : KLEURNAAM[k]} · ${esc(p.station)}</p></div></div>
+  const rel = p.vlak >= 80 ? tip(`${meters(p.vlak)} van deze piste is vlak. Hou op je snowboard vaart voordat je daar bent.`) : '';
+  toon(`${kop(bord(k), esc(pnaam(p)), `${k === 'geen' ? 'Verbinding' : KLEURNAAM[k]} · ${esc(p.station)}`)}
     <div class="stand">${st(oud ? null : s, overdag)}<small>${uitleg}</small>${overdag ? '' : l}</div>
-    <div class="maten">${maat('lang', meters(p.len))}${maat('omlaag', getal(p.top - p.dal) + ' m')}${maat('steilste stuk', Math.max(0, p.steil) + '%')}${maat('bovenaan', getal(p.top) + ' m')}</div>
-    ${p.prof.length > 3 ? profiel(p) : ''}${rel}
-    <div class="kn"><button class="k hoofd" data-do="naar:p:${id}">${icoon('route')}Route hierheen</button><button class="k" data-do="gereden:${id}" aria-pressed="${S.gereden.has(id)}">${icoon('vink')}${S.gereden.has(id) ? 'Gereden' : 'Afvinken als gereden'}</button></div>`, { id: 'p' + id });
+    <div class="acties">${knopA('naar:p:' + id, 'route', 'Route', { hoofd: true, lang: 'Route naar deze piste' })}${knopA('gereden:' + id, 'vink', S.gereden.has(id) ? 'Gereden' : 'Afvinken', { aan: S.gereden.has(id), lang: 'Afvinken als gereden' })}</div>
+    <div class="maten">${maat('Lengte', meters(p.len))}${maat('Omlaag', getal(p.top - p.dal) + ' m')}${maat('Steilste stuk', Math.max(0, p.steil) + '%')}${maat('Bovenaan', getal(p.top) + ' m')}</div>
+    ${p.prof.length > 3 ? profiel(p) : ''}${rel}`, { id: 'p' + id });
   if (vlieg) pas(cs); S.laatste = () => toonPiste(id);
 }
 
@@ -109,13 +162,13 @@ function toonLift(id, vlieg) {
   const l = D.liften[id], q = liftStand(id), s = stand.lift(id);
   map.getSource('keuze').setData(fc([lijn(l.c, {})]));
   const extra = [l.zit && `${l.zit} personen per ${l.soort === 'stoeltjeslift' ? 'stoel' : 'cabine'}`, l.kap && 'met kap', l.warm && 'verwarmd', l.beide && 'ook naar beneden te nemen'].filter(Boolean).join(', ');
-  toon(`<div class="kop">${vak(l.soort)}<div><h2>${esc(l.naam || SOORTNAAM[l.soort])}</h2><p>${SOORTNAAM[l.soort]} · ${esc(l.station)}</p></div></div>
+  toon(`${kop(vak(l.soort), esc(l.naam || SOORTNAAM[l.soort]), `${SOORTNAAM[l.soort]} · ${esc(l.station)}`)}
     <div class="stand">${q.h}<small>${q.u}</small></div>
-    <div class="maten">${maat('vandaag', q.t || 'Niet gemeld')}${maat('duurt', (l.min < 1 ? 1 : Math.round(l.min)) + ' min')}${maat('omhoog', getal(l.h1 - l.h0) + ' m')}${maat('bovenaan', getal(l.h1) + ' m')}</div>
-    ${extra ? `<p class="bij">${extra[0].toUpperCase() + extra.slice(1)}.</p>` : ''}
+    <div class="acties">${knopA('naar:l:' + id, 'route', 'Route', { hoofd: true, lang: 'Route naar deze lift' })}${knopA('van:l:' + id, 'top2', 'Start boven', { lang: 'Vanaf boven bij deze lift vertrekken' })}</div>
+    <div class="maten">${maat('Vandaag', q.t || 'Niet gemeld')}${maat('Duurt', (l.min < 1 ? 1 : Math.round(l.min)) + ' min')}${maat('Omhoog', getal(l.h1 - l.h0) + ' m')}${maat('Bovenaan', getal(l.h1) + ' m')}</div>
     ${s && !q.t && !s.oud ? tip('Voor deze lift staan geen tijden online. Kijk op het bord bij de lift hoe laat hij sluit.', 'kalm', 'klok') : ''}
     ${l.soort === 'sleeplift' || l.soort === 'touwlift' ? tip('Sleeplift: met een snowboard lastiger. In de routeplanner kun je sleepliften vermijden.') : ''}
-    <div class="kn"><button class="k hoofd" data-do="naar:l:${id}">${icoon('route')}Route naar deze lift</button><button class="k" data-do="van:l:${id}">Vanaf boven vertrekken</button></div>`, { id: 'l' + id });
+    ${extra ? `<p class="bij na">${extra[0].toUpperCase() + extra.slice(1)}.</p>` : ''}`, { id: 'l' + id });
   if (vlieg) pas(l.c); S.laatste = () => toonLift(id);
 }
 
@@ -125,23 +178,23 @@ function toonPlek(i, vlieg) {
   const q = D.plekken[i], d = S.gps ? afstand(S.gps.ll, q.ll) : null;
   map.getSource('keuze').setData(fc([]));
   const tel = q.tel?.split(';')[0].trim(), web = q.web && (/^https?:/.test(q.web) ? q.web : 'https://' + q.web);
-  toon(`<div class="kop">${vak(q.c === 'top' || q.c === 'col' ? 'berg' : q.c === 'plaats' ? 'punt' : q.c)}<div><h2>${esc(q.n || q.s || PLEKNAAM[q.c])}</h2><p>${esc(q.c === 'plaats' ? 'Plaats' : q.s || PLEKNAAM[q.c])}${q.keuken || q.zoek ? ' · ' + esc(q.keuken ? q.keuken.replace(/[;_]/g, ' ') : q.zoek) : ''}</p></div></div>
-    <div class="maten">${maat('hoogte', getal(q.h) + ' m')}${d != null ? maat('hemelsbreed', meters(d)) : ''}${q.c === 'eten' ? maat('ligging', q.dp < 130 && q.h > 1150 ? 'Aan de piste' : q.h > 1400 ? 'Op de berg' : 'In het dorp') : ''}</div>
-    ${q.open ? `<div class="stand"><span>${esc(uren(q.open))}</span><small>openingstijd volgens OpenStreetMap, kan in de feestweek anders zijn</small></div>` : q.c === 'eten' ? `<p class="bij" style="margin-top:12px">Openingstijden zijn niet bekend.${tel ? ' Bel even als je er speciaal heen gaat.' : ''}</p>` : ''}
-    <div class="kn"><button class="k hoofd" data-do="naar:q:${i}">${icoon('route')}Route hierheen</button>${tel ? `<a class="k" href="tel:${esc(tel.replace(/[^+\d]/g, ''))}">${icoon('tel')}Bellen</a>` : ''}${web ? `<a class="k" href="${esc(web)}" target="_blank" rel="noopener">${icoon('web')}Website</a>` : ''}</div>`, { id: 'q' + i });
+  toon(`${kop(vak(q.c === 'top' || q.c === 'col' ? 'berg' : q.c === 'plaats' ? 'punt' : q.c), esc(q.n || q.s || PLEKNAAM[q.c]), esc(q.c === 'plaats' ? 'Plaats' : q.s || PLEKNAAM[q.c]) + (q.keuken || q.zoek ? ' · ' + esc(q.keuken ? q.keuken.replace(/[;_]/g, ' ') : q.zoek) : ''))}
+    <div class="acties">${knopA('naar:q:' + i, 'route', 'Route', { hoofd: true, lang: 'Route hierheen' })}${tel ? `<a class="a" href="tel:${esc(tel.replace(/[^+\d]/g, ''))}">${icoon('tel')}Bel</a>` : ''}${web ? `<a class="a" href="${esc(web)}" target="_blank" rel="noopener">${icoon('web')}Website</a>` : ''}</div>
+    <div class="maten">${q.c === 'eten' ? maat('Ligging', q.piste ? (q.dp < 130 ? 'Aan de piste' : 'Op de berg') : 'In het dorp') : ''}${maat('Hoogte', getal(q.h) + ' m')}${d != null ? maat('Hemelsbreed', meters(d)) : ''}</div>
+    ${q.open ? `<div class="groep pad"><h3>Openingstijden</h3><p style="margin-top:3px;font-size:15px">${esc(uren(q.open))}</p><p class="bij" style="margin-left:0">Volgens OpenStreetMap, kan in de feestweek anders zijn.</p></div>` : q.c === 'eten' ? tip(`Openingstijden zijn niet bekend.${tel ? ' Bel even als je er speciaal heen gaat.' : ''}`, 'kalm', 'klok') : ''}`, { id: 'q' + i });
   if (vlieg) map.flyTo({ center: q.ll, zoom: Math.max(map.getZoom(), 15), padding: ruimte(), duration: 700 });
-  merk([{ ll: q.ll, n: q.n || '', k: '#d21f2f' }]); S.laatste = () => toonPlek(i);
+  merk([{ ll: q.ll, n: q.n || '', k: '#ff3b30' }]); S.laatste = () => toonPlek(i);
 }
 let merkjes = [];
-function merk(l) { merkjes = l; map.getSource('punten').setData(fc([...S.punten.map(p => punt(p.ll, { n: p.naam, k: '#7b3f98' })), ...l.map(p => punt(p.ll, { n: p.n, k: p.k }))])); }
+function merk(l) { merkjes = l; map.getSource('punten').setData(fc([...S.punten.map(p => punt(p.ll, { n: p.naam, k: '#af52de' })), ...l.map(p => punt(p.ll, { n: p.n, k: p.k }))])); }
 
 async function toonPunt(ll, o = {}) {
   const h = await hoogte(ll), b = net.bijPiste(ll, 150), eigen = S.punten.findIndex(p => afstand(p.ll, ll) < 3);
   const g = ll[1].toFixed(5) + ', ' + ll[0].toFixed(5); S.punt = h ? [ll[0], ll[1], h] : ll;
-  merk(o.gps || eigen >= 0 ? [] : [{ ll, n: '', k: '#d21f2f' }]);
-  toon(`<div class="kop">${vak(o.gps ? 'gps' : 'punt')}<div><h2>${esc(eigen >= 0 ? S.punten[eigen].naam : o.gps ? 'Hier ben je' : 'Punt op de kaart')}</h2><p>${b ? (b.d < 25 ? 'Op ' : `${meters(b.d)} van `) + esc(pnaam(D.pd.pistes[b.p])) : 'Niet bij een piste'}</p></div></div>
-    <div class="maten">${h ? maat('hoogte', getal(h) + ' m') : ''}${o.gps ? maat('nauwkeurig op', meters(S.gps.acc)) : ''}<div style="grid-column:span 2"><b>${g}</b><span>coördinaten</span></div></div>
-    <div class="kn">${o.gps ? '' : `<button class="k hoofd" data-do="naar:x">${icoon('route')}Route hierheen</button>`}<button class="k ${o.gps ? 'hoofd' : ''}" data-do="deelplek">${icoon('deel')}Deel deze plek</button>${eigen >= 0 ? `<button class="k" data-do="puntweg:${eigen}">${icoon('weg')}Verwijderen</button>` : `<button class="k" data-do="puntop">${icoon('plus')}Bewaar als punt</button>`}</div>
+  merk(o.gps || eigen >= 0 ? [] : [{ ll, n: '', k: '#ff3b30' }]);
+  toon(`${kop(vak(o.gps ? 'gps' : 'punt'), esc(eigen >= 0 ? S.punten[eigen].naam : o.gps ? 'Hier ben je' : 'Punt op de kaart'), b ? (b.d < 25 ? 'Op ' : `${meters(b.d)} van `) + esc(pnaam(D.pd.pistes[b.p])) : 'Niet bij een piste')}
+    <div class="acties">${o.gps ? '' : knopA('naar:x', 'route', 'Route', { hoofd: true, lang: 'Route hierheen' })}${knopA('deelplek', 'deel', 'Deel', { hoofd: o.gps, lang: 'Deel deze plek' })}${eigen >= 0 ? knopA('puntweg:' + eigen, 'weg', 'Verwijder') : knopA('puntop', 'plus', 'Bewaar', { lang: 'Bewaar als punt' })}</div>
+    <div class="maten">${h ? maat('Hoogte', getal(h) + ' m') : ''}${o.gps ? maat('Nauwkeurig op', meters(S.gps.acc)) : ''}${maat('Coördinaten', g)}</div>
     ${o.gps ? hulpBlok() : ''}`, { id: o.gps ? 'gps' : 'x' });
   S.laatste = null;
 }
@@ -178,18 +231,19 @@ function plek(t, id) {
   if (t === 'lb') { const l = D.liften[id]; return { ll: [...l.c.at(-1).slice(0, 2), l.h1], naam: 'Boven bij ' + (l.naam || SOORTNAAM[l.soort]), t, id }; }
   const q = D.plekken[id]; return { ll: [...q.ll, q.h], naam: q.n || PLEKNAAM[q.c], t, id };
 }
-const zrij = x => `<button class="rij" data-do="gekozen:${x.t}:${x.id}">${x.t === 'p' ? bord(kleurVan(D.pd.pistes[x.id])) : vak(x.t === 'l' ? D.liften[x.id].soort : ['top', 'col'].includes(x.c) ? 'berg' : x.c === 'plaats' ? 'punt' : x.c)}<span class="m"><b>${esc(x.n)}</b><small>${esc(x.s)}</small></span>${x.t === 'p' && stand.piste(x.id) ? `<span class="r">${st(stand.piste(x.id))}</span>` : x.t === 'l' && stand.lift(x.id)?.s ? `<span class="r">${st(stand.lift(x.id).s)}</span>` : ''}</button>`;
+const zstand = x => { const a = avond(), s = x.t === 'p' ? (a ? stand.dagPiste(x.id) : stand.piste(x.id)) : x.t === 'l' ? (a ? stand.dagLift(x.id)?.s : stand.lift(x.id)?.s) : null; return s ? `<span class="r">${st(s, a ? { o: 'Was open', d: 'Was dicht', m: 'Was deels open' }[s] : s === 'w' ? 'Bijna open' : '')}</span>` : ''; };
+const zrij = x => `<button class="rij" data-do="gekozen:${x.t}:${x.id}">${x.t === 'p' ? bord(kleurVan(D.pd.pistes[x.id])) : vak(x.t === 'l' ? D.liften[x.id].soort : ['top', 'col'].includes(x.c) ? 'berg' : x.c === 'plaats' ? 'punt' : x.c)}<span class="m"><b>${esc(x.n)}</b><small>${esc(x.s)}</small></span>${zstand(x)}</button>`;
 function zoekLijst() {
-  const t = $('#zoekveld').value, l = zoek(t); let h = '';
+  const t = $('#zoekveld').value, l = zoek(t), vakje = (kopje, r) => r.length ? `${kopje ? `<p class="kopje">${kopje}</p>` : ''}<div class="groep">${r.join('')}</div>` : ''; let h = '';
   if (!norm(t)) {
-    if (S.kies) h += `<button class="rij" data-do="gekozen:gps">${vak('gps')}<span class="m"><b>Mijn plek</b><small>Via gps, werkt ook zonder internet</small></span></button><button class="rij" data-do="gekozen:kaart">${vak('punt')}<span class="m"><b>Aanwijzen op de kaart</b><small>Tik daarna op de plek</small></span></button>`;
-    h += S.punten.map((p, i) => `<button class="rij" data-do="gekozen:e:${i}">${vak('punt')}<span class="m"><b>${esc(p.naam)}</b><small>Eigen punt</small></span></button>`).join('');
-    const snel = ['Super-Châtel', 'Linga', 'Pré la Joux', 'Ardent', 'Prodains Express 3S', 'Crosets', 'Morgins-Foilleuse', 'Pléney'].map(n => index.find(x => x.t === 'l' && x.n === n)).filter(Boolean);
-    h += `<p class="kopje">Snel naar</p>` + snel.map(zrij).join('');
-  } else h = l.length ? l.map(zrij).join('') : `<p class="bij" style="padding:20px 0">Niets gevonden voor "${esc(t)}". Probeer een deel van de naam; accenten hoeven niet.</p>`;
-  $('#zoeklijst').innerHTML = h;
+    const rij = (doe, i, b, u) => `<button class="rij" data-do="gekozen:${doe}">${vak(i)}<span class="m"><b>${b}</b><small>${u}</small></span></button>`;
+    if (S.kies) h += vakje('', [rij('gps', 'gps', 'Mijn plek', 'Via gps, werkt ook zonder internet'), rij('kaart', 'punt', 'Kies op de kaart', 'Tik daarna op de plek')]);
+    h += vakje('Eigen punten', S.punten.map((p, i) => rij('e:' + i, 'punt', esc(p.naam), 'Zelf bewaard')));
+    h += vakje('Snel naar', ['Super-Châtel', 'Linga', 'Pré la Joux', 'Ardent', 'Prodains Express 3S', 'Crosets', 'Morgins-Foilleuse', 'Pléney'].map(n => index.find(x => x.t === 'l' && x.n === n)).filter(Boolean).map(zrij));
+  } else h = l.length ? vakje('', l.map(zrij)) : leegte('zoek', 'Niets gevonden', `Geen resultaat voor "${esc(t)}". Probeer een deel van de naam; accenten hoeven niet.`);
+  $('#zoeklijst').innerHTML = h; $('#zoeklijst').scrollTop = 0;
 }
-function openZoek(kies) { S.kies = kies || null; $('#zoeker').hidden = false; const v = $('#zoekveld'); v.value = ''; v.placeholder = kies === 'van' ? 'Waar vertrek je?' : kies === 'naar' ? 'Waar wil je heen?' : 'Piste, lift, eten of dorp'; zoekLijst(); v.focus(); }
+function openZoek(kies) { S.kies = kies || null; $('#zoeker').hidden = false; const v = $('#zoekveld'); v.value = ''; v.placeholder = kies === 'van' ? 'Waar vertrek je?' : kies === 'naar' ? 'Waar wil je heen?' : 'Piste, lift, eten of dorp'; zoekLijst(); v.focus({ preventScroll: true }); geschiedenis(); }
 $('#zoekveld').addEventListener('input', zoekLijst);
 function sluitZoek() { $('#zoeker').hidden = true; $('#zoekveld').blur(); }
 
@@ -240,19 +294,21 @@ function stapRij(x, i, t0) {
 function toonRoute(her = true, vlieg = true) {
   if (!R.van && S.gps) R.van = { t: 'gps', naam: 'Mijn plek' };
   tabAan('route'); if (her) rekenRoute();
-  const r = S.res, veld = (k, l, p) => `<button class="veld" data-do="kies:${k}"><small>${l}</small>${p ? `<b>${esc(p.naam)}</b>` : `<b class="leeg">${k === 'van' ? 'Kies vertrek' : 'Kies bestemming'}</b>`}</button>`;
-  let h = `<h2>Route</h2><div class="vakken" style="margin-top:12px">${veld('van', 'Van', R.van)}${veld('naar', 'Naar', R.naar)}<button class="wissel" data-do="wissel" aria-label="Van en naar omdraaien">${icoon('wissel')}</button></div>
-    <details class="keuzes" ${S.opties ? 'open' : ''}><summary><span class="m"><b>Opties</b><small>${[['', 't/m blauw', 't/m rood', 't/m zwart'][R.max], R.bord && 'vlak vermijden', R.geenSleep && 'geen sleeplift', R.geenBus && 'geen skibus', routeModus() !== 'niets' && R.alleenOpen && 'alleen wat open is'].filter(Boolean).join(', ')}</small></span></summary><div class="opties"><button class="opt" data-do="opt:bord" aria-pressed="${R.bord}">Vlak vermijden</button>${[[1, 'blauw'], [2, 'rood'], [3, 'zwart']].map(([n, k]) => `<button class="opt" data-do="max:${n}" aria-pressed="${R.max === n}"><i style="--k:${KLEUR[k]}"></i>t/m ${k}</button>`).join('')}<button class="opt" data-do="opt:geenSleep" aria-pressed="${R.geenSleep}">Geen sleeplift</button><button class="opt" data-do="opt:geenBus" aria-pressed="${R.geenBus}">Geen skibus</button>${routeModus() !== 'niets' ? `<button class="opt" data-do="opt:alleenOpen" aria-pressed="${R.alleenOpen}">Alleen wat open is</button>` : ''}</div></details>`;
+  const r = S.res, veld = (k, l, p) => `<button class="veld ${k}" data-do="kies:${k}" aria-label="${l}: ${p ? esc(p.naam) : 'nog kiezen'}"><i></i>${p ? `<b>${esc(p.naam)}</b>` : `<b class="leeg">${k === 'van' ? 'Kies vertrek' : 'Waar wil je heen?'}</b>`}</button>`;
+  let h = `<h2>Route</h2><div class="vakken">${veld('van', 'Van', R.van)}${veld('naar', 'Naar', R.naar)}<button class="wissel" data-do="wissel" aria-label="Van en naar omdraaien">${icoon('wissel')}</button></div>
+    <div class="groep"><details class="keuzes" ${S.opties ? 'open' : ''}><summary class="rij"><span class="m"><b>Opties</b><small>${[['', 'Tot en met blauw', 'Tot en met rood', 'Tot en met zwart'][R.max], R.bord && 'vlak vermijden', R.geenSleep && 'geen sleeplift', R.geenBus && 'geen skibus', routeModus() !== 'niets' && R.alleenOpen && 'alleen wat open is'].filter(Boolean).join(', ')}</small></span></summary>
+      <div style="padding:0 16px"><p class="bij" style="margin:0">Moeilijkste piste</p>${seg([[1, 'blauw'], [2, 'rood'], [3, 'zwart']].map(([n, k]) => ['max:' + n, `<span class="st-k" style="--k:${KLEUR[k]}"></span>${KLEURNAAM[k]}`, R.max === n]))}</div>
+      ${schakel('opt:bord', R.bord, 'Vlakke stukken vermijden')}${schakel('opt:geenSleep', R.geenSleep, 'Geen sleeplift')}${schakel('opt:geenBus', R.geenBus, 'Geen skibus')}${routeModus() !== 'niets' ? schakel('opt:alleenOpen', R.alleenOpen, 'Alleen wat open is') : ''}</details></div>`;
   if (R.van?.t === 'gps' && !S.gps) h += tip('Wacht op gps. Lukt het niet, kies dan zelf een vertrekpunt.', 'kalm', 'gps');
   else if (r?.geen) h += tip('Geen route gevonden. Misschien ligt een van de punten te ver van een piste of lift.', 'rood');
   else if (r) {
     const tot = r.stappen.reduce((a, x) => a + x.sec, 0) || 1;
-    h += `<div class="totaal"><b class="cijfer">${duur(r.sec)}</b><span>${r.t0 != null ? `aankomst rond ${minNaarTijd((r.t0 + r.sec) / 60)} · ` : ''}${r.liften} ${r.liften === 1 ? 'lift' : 'liften'} · ${meters(r.m)} piste</span></div>
-      <div class="kleurbalk">${r.stappen.map(x => `<i class="${x.s === SOORT.LIFT ? 'lift' : ''}" style="flex:${(x.sec / tot * 100).toFixed(1)};--k:${x.s === SOORT.PISTE ? KLEUR[typeof x.ref === 'number' ? kleurVan(D.pd.pistes[x.ref]) : 'geen'] : '#c4d0de'}"></i>`).join('')}</div>
+    h += `<div class="totaal"><b class="cijfer">${duur(r.sec)}</b><span>${r.t0 != null ? `Aankomst rond ${minNaarTijd((r.t0 + r.sec) / 60)} · ` : ''}${r.liften} ${r.liften === 1 ? 'lift' : 'liften'} · ${meters(r.m)} piste</span></div>
+      <div class="kleurbalk">${r.stappen.map(x => `<i class="${x.s === SOORT.LIFT ? 'lift' : ''}" style="flex:${(x.sec / tot * 100).toFixed(1)};--k:${x.s === SOORT.PISTE ? KLEUR[typeof x.ref === 'number' ? kleurVan(D.pd.pistes[x.ref]) : 'geen'] : '#c7c7cc'}"></i>`).join('')}</div>
       ${r.uiterst ? tip(`${r.uiterst - r.t0 < 300 ? '<b>Vertrek nu meteen</b>: je haalt de laatste lift maar net.' : `Vertrek uiterlijk rond <b>${minNaarTijd(r.uiterst / 60)}</b>, anders haal je de laatste lift niet.`}${r.onb.length ? ` Van ${r.onb.slice(0, 2).map(esc).join(' en ')} staan geen tijden online; daar rekent de kaart met 16:00.` : ''} Reken zelf ook wat speling.`, r.uiterst - r.t0 < 1200 ? 'rood' : '', 'klok') : ''}
       ${r.let_.map(([k, t]) => tip(t, k, k === 'kalm' ? 'info' : 'let')).join('')}
       ${routeModus() === 'niets' ? tip('Er is geen stand van vandaag, dus de kaart weet niet wat er open is. Kijk op de borden.', '', 'let') : ''}
-      <ol class="stappen">${r.stappen.map((x, i) => stapRij(x, i, r.t0)).join('')}</ol><p class="bij">Tijden zijn een schatting, met een paar minuten wachten per lift.</p>`;
+      <ol class="groep">${r.stappen.map((x, i) => stapRij(x, i, r.t0)).join('')}</ol><p class="bij na">Tijden zijn een schatting, met een paar minuten wachten per lift.</p>`;
     tekenRoute(r); if (vlieg) setTimeout(() => pas(r.lijn, 15), 30);
   } else h += tip('Kies waar je heen wilt. De kaart zoekt pistes en liften die op elkaar aansluiten.', 'kalm', 'info');
   toon(h, { id: 'route' });
@@ -262,7 +318,7 @@ function toonRoute(her = true, vlieg = true) {
 function tekenRoute(r) {
   map.getSource('keuze').setData(fc([]));
   map.getSource('route').setData(fc(r ? r.stappen.map((x, i) => lijn(x.c, { s: x.s, i })) : []));
-  merk(r ? [{ ll: r.lijn[0], n: '', k: '#1b8a4b' }, { ll: r.lijn.at(-1), n: R.naar.naam, k: '#d21f2f' }] : []);
+  merk(r ? [{ ll: r.lijn[0], n: '', k: '#34c759' }, { ll: r.lijn.at(-1), n: R.naar.naam, k: '#ff3b30' }] : []);
   document.body.classList.toggle('heeft-route', !!r);
 }
 function zetRoute(k, p) { R[k] = p; bewaar('route', { ...R, van: R.van?.t === 'gps' ? R.van : R.van }); if (k === 'naar' && !R.van) { R.van = { t: 'gps', naam: 'Mijn plek' }; startGps(true); } toonRoute(); }
@@ -271,7 +327,7 @@ function zetRoute(k, p) { R[k] = p; bewaar('route', { ...R, van: R.van?.t === 'g
 const TYPEK = { green: 'groen', blue: 'blauw', red: 'rood', black: 'zwart', yellow: 'zwart' };
 function toonOpen() {
   tabAan('open'); const d = stand.data;
-  if (!d) return toon(`<h2>Wat is er open</h2>${tip('Nog geen stand opgehaald. Daar is een keer internet voor nodig.', 'rood')}<div class="kn"><button class="k hoofd" data-do="ververs">Opnieuw proberen</button></div>`, { id: 'open', vol: true });
+  if (!d) return toon(`<h2>Open</h2>${leegte('open', 'Nog geen stand', 'Daar is een keer internet voor nodig.')}<div class="kn"><button class="k hoofd" data-do="ververs">Probeer opnieuw</button></div>`, { id: 'open', vol: true });
   const oud = !stand.vanVandaag, laat = avond(), k = S.openKeuze;
   const rijen = i => {
     const [key, naam, kl, , s0, van, tot] = i, c = D.kop[key]; let s = s0, id = c ? (c.p ? 'p:' + c.p[0] : 'l:' + c.l[0]) : null;
@@ -286,11 +342,12 @@ function toonOpen() {
   stn.sort((a, b) => rang(a) - rang(b));
   const isOpen = i => laat && i[3] !== 'v' ? d.d.k.includes(i[0]) : i[4] === 'o', alles = Object.values(d.s).flatMap(v => v.i), tel = q => { const l = alles.filter(i => i[3] === q); return [l.filter(isOpen).length, l.length]; };
   const [po, pn] = tel('p'), [lo, ln] = tel('l');
-  toon(`<h2>Wat is er open</h2><p class="bij">${versheid(d.t)[0].toUpperCase() + versheid(d.t).slice(1)}, van de officiële sites.${stand.fout ? ' Verversen lukt nu niet.' : ''}</p>
-    ${oud ? tip('Deze stand is niet van vandaag. Daarom staat er geen open of dicht bij.', 'rood') : `<div class="maten">${maat(laat ? 'pistes waren open' : 'pistes open', `${po} van ${pn}`)}${maat(laat ? 'liften waren open' : 'liften open', `${lo} van ${ln}`)}</div>${laat ? tip('De liften staan nu stil. Je ziet wat er vandaag open was.', 'kalm', 'klok') : ''}`}
-    <div class="seg">${[['l', 'Liften'], ['p', 'Pistes'], ['v', 'Verbindingen']].map(([a, b]) => `<button data-do="ok:${a}" class="${k === a ? 'aan' : ''}">${b}</button>`).join('')}</div>
-    <div style="margin-top:8px">${stn.map((v, n) => { const o = v.l.filter(isOpen).length; return `<details ${S.openSt === v.slug || (!S.openSt && n === 0) ? 'open' : ''} data-st="${v.slug}"><summary><span class="m"><b>${esc(v.n)}</b><small>${oud ? v.l.length : `${o} van ${v.l.length} ${laat && k !== 'v' ? 'waren open' : 'open'}`}${dag(new Date(v.t)) === dag(new Date(d.t)) && v.t !== d.t ? ', van ' + klok(new Date(v.t)) : ''}</small></span>${oud ? '' : `<span class="meter"><i style="width:${o / v.l.length * 100}%"></i></span>`}</summary>${v.l.map(rijen).join('')}</details>`; }).join('')}</div>
-    <div class="kn"><button class="k" data-do="ververs">Stand verversen</button><a class="k" href="https://www.portesdusoleil.com/live/" target="_blank" rel="noopener">${icoon('web')}Officiële site</a></div>`, { id: 'open', vol: true });
+  const ring = (o, n, t) => `<div class="ring"><svg viewBox="0 0 54 54" aria-hidden="true"><circle cx="27" cy="27" r="23"/>${o ? `<circle cx="27" cy="27" r="23" stroke-dasharray="${(o / n * 144.5).toFixed(1)} 200"/>` : ''}</svg><div><b>${o}</b><span>van ${n} ${t}</span></div></div>`;
+  toon(`<h2>${laat ? 'Vandaag open' : 'Nu open'}</h2><p class="bij">${versheid(d.t)[0].toUpperCase() + versheid(d.t).slice(1)}, van de officiële sites.${laat ? ' De liften staan nu stil.' : ''}${stand.fout ? ' Verversen lukt nu niet.' : ''}</p>
+    ${oud ? tip('Deze stand is niet van vandaag. Daarom staat er geen open of dicht bij.', 'rood') : `<div class="ringen">${ring(lo, ln, 'liften')}${ring(po, pn, 'pistes')}</div>`}
+    ${seg([['l', 'Liften'], ['p', 'Pistes'], ['v', 'Verbindingen']].map(([a, b]) => ['ok:' + a, b, k === a]))}
+    <div class="groep">${stn.map((v, n) => { const o = v.l.filter(isOpen).length; return `<details ${S.openSt === v.slug || (!S.openSt && n === 0) ? 'open' : ''} data-st="${v.slug}"><summary class="rij"><span class="m"><b>${esc(v.n)}</b><small>${oud ? v.l.length : `${o} van ${v.l.length} ${laat && k !== 'v' ? 'waren open' : 'open'}`}${dag(new Date(v.t)) === dag(new Date(d.t)) && v.t !== d.t ? ', van ' + klok(new Date(v.t)) : ''}</small></span>${oud ? '' : `<span class="meter"><i style="width:${o / v.l.length * 100}%"></i></span>`}</summary>${v.l.map(rijen).join('')}</details>`; }).join('')}</div>
+    <div class="kn twee"><button class="k" data-do="ververs">Ververs</button><a class="k" href="https://www.portesdusoleil.com/live/" target="_blank" rel="noopener">Officiële site</a></div>`, { id: 'open', vol: true });
   inhoud.querySelectorAll('details').forEach(e => e.addEventListener('toggle', () => { if (e.open) S.openSt = e.dataset.st; }));
 }
 
@@ -299,9 +356,9 @@ function toonEten() {
   tabAan('eten'); const h = herkomst();
   const l = D.plekken.map((q, i) => ({ q, i, d: afstand(q.ll, h) })).filter(x => x.q.c === 'eten' && !x.q.weg && (!S.etenPiste || x.q.piste)).sort((a, b) => a.d - b.d).slice(0, 40);
   toon(`<h2>Eten en drinken</h2><p class="bij">Dichtstbij eerst, ${S.gps ? 'vanaf jouw plek' : 'vanaf het midden van de kaart'}, hemelsbreed.</p>
-    <div class="seg"><button data-do="ep:1" class="${S.etenPiste ? 'aan' : ''}">Op de berg</button><button data-do="ep:0" class="${S.etenPiste ? '' : 'aan'}">Ook in de dorpen</button></div>
-    <div>${l.map(({ q, i, d }) => `<button class="rij" data-do="open:q:${i}">${vak('eten')}<span class="m"><b>${esc(q.n)}</b><small>${esc(q.s)} · ${getal(q.h)} m</small></span><span class="r cijfer">${meters(d)}</span></button>`).join('')}</div>
-    <p class="bij">Namen en tijden komen van OpenStreetMap. Of een zaak vandaag open is, weet de kaart niet.</p>`, { id: 'eten', vol: true });
+    ${seg([['ep:1', 'Op de berg', S.etenPiste], ['ep:0', 'Ook in de dorpen', !S.etenPiste]])}
+    <div class="groep">${l.map(({ q, i, d }) => `<button class="rij" data-do="open:q:${i}">${vak('eten')}<span class="m"><b>${esc(q.n)}</b><small>${esc(q.s)} · ${getal(q.h)} m</small></span><span class="r cijfer">${meters(d)}</span></button>`).join('')}</div>
+    <p class="bij na">Namen en tijden komen vooral van OpenStreetMap. Of een zaak vandaag open is, weet de kaart niet.</p>`, { id: 'eten', vol: true });
 }
 
 // ---------- sneeuw en weer
@@ -320,41 +377,44 @@ function toonSneeuw() {
   const gezien = new Set(), zones = z.filter(w => { const k = w.zone + w.hoogte; if (gezien.has(k)) return false; gezien.add(k); return true; });
   const law = Math.max(0, ...zones.filter(w => /ch[aâ]tel|sommet/i.test(w.zone)).map(w => +w.lawine || 0)), lw = ['', 'gering', 'matig', 'aanzienlijk', 'groot', 'zeer groot'];
   const naam = w => /ch[aâ]tel - s(omm|t)/i.test(w.zone) ? (/sommet/i.test(w.zone) ? 'Châtel, boven' : 'Châtel, dorp') : w.zone === 'Sommet du domaine' ? 'Avoriaz, boven' : /^haut/i.test(w.zone) ? w.station + ', boven' : /^bas/i.test(w.zone) ? w.station + ', dorp' : w.zone;
-  let h = `<h2>Sneeuw en weer</h2>`;
+  const gr = v => (Math.round(v) || 0) + '°', graad = v => gr(v).replace('-', '−'); let h = `<h2>Sneeuw en weer</h2>`;
   if (S.weer) {
     const [dal, top] = S.weer.d, nu = new Date(), key = dag(nu) + 'T' + klok(nu).slice(0, 2) + ':00', i0 = Math.max(0, top.h.time.indexOf(key)), vers = Date.now() - S.weer.t < 6 * 3600000, bekend = top.h.time.indexOf(key) >= 0;
     if (bekend) {
-      h += `<h3 class="kopje">Komende uren op 2.050 m</h3><p class="bij">Verwachting van ${dag(new Date(S.weer.t)) === dag(nu) ? klok(new Date(S.weer.t)) : datum(new Date(S.weer.t))}${vers ? '' : ', dus verouderd'}. Wind is de zwaarste vlaag.</p><div class="uren">${Array.from({ length: 16 }, (_, j) => i0 + j).filter(i => top.h.time[i]).map(i => { const [ic, t] = WC(top.h.weather_code[i]), s = top.h.snowfall[i]; return `<div class="uur"><span class="cijfer">${top.h.time[i].slice(11, 16)}</span><span title="${t}">${icoon(ic)}</span><b class="cijfer">${Math.round(top.h.temperature_2m[i])}°</b><small class="${s >= .1 ? 'sn' : ''}">${s >= .1 ? s.toFixed(1).replace('.', ',') + ' cm' : ''}</small><small class="cijfer">${Math.round(top.h.wind_gusts_10m[i])} km/u</small></div>`; }).join('')}</div>`;
-      const vd = top.d.time.map((t, i) => ({ t, i })).filter(x => x.t >= dag(nu));
-      h += `<div>${vd.map(({ t, i }) => { const [ic] = WC(top.d.weather_code[i]); return `<div class="rij stil">${icoon(ic)}<span class="m"><b>${t === dag(nu) ? 'Vandaag' : new Intl.DateTimeFormat('nl-NL', { weekday: 'long', day: 'numeric' }).format(new Date(t + 'T12:00'))}</b><small>vlagen tot ${Math.round(top.d.wind_gusts_10m_max[i])} km/u</small></span><span class="r"><b class="cijfer">${Math.round(top.d.temperature_2m_min[i])}° / ${Math.round(top.d.temperature_2m_max[i])}°</b><span class="tijd">${top.d.snowfall_sum[i] >= .5 ? Math.round(top.d.snowfall_sum[i]) + ' cm verse sneeuw' : 'geen verse sneeuw'}</span></span></div>`; }).join('')}</div>`;
+      const uur = +klok(nu).slice(0, 2), [ic0, t0] = WC(top.h.weather_code[i0]), vd = top.d.time.map((t, i) => ({ t, i })).filter(x => x.t >= dag(nu)), lo = Math.min(...vd.map(x => top.d.temperature_2m_min[x.i])), hi = Math.max(...vd.map(x => top.d.temperature_2m_max[x.i])), sp = Math.max(1, hi - lo);
+      const uren_ = Array.from({ length: 16 }, (_, j) => i0 + j).filter(i => top.h.time[i]), sneeuwt = uren_.some(i => top.h.snowfall[i] >= .1);
+      h += `<div class="weer ${uur < 7 || uur >= 18 ? 'nacht' : top.h.weather_code[i0] <= 2 ? '' : 'grijs'}"><div class="wnu"><div><span>Op 2.050 m</span><b class="cijfer">${graad(top.h.temperature_2m[i0])}</b><span>${t0}</span></div><div class="r">${icoon(ic0)}<div><span>Dorp ${graad(dal.h.temperature_2m[i0])}</span><span>Vlagen ${Math.round(top.h.wind_gusts_10m[i0])} km/u</span></div></div></div>
+        <div class="uren">${uren_.map((i, j) => { const [ic, t] = WC(top.h.weather_code[i]), s = top.h.snowfall[i]; return `<div class="uur"><span class="cijfer">${j ? top.h.time[i].slice(11, 13) + ' u' : 'Nu'}</span><span title="${t}">${icoon(ic)}</span><b class="cijfer">${graad(top.h.temperature_2m[i])}</b>${sneeuwt ? `<small>${s >= .1 ? s.toFixed(1).replace('.', ',') + ' cm' : ''}</small>` : ''}<small class="cijfer">${Math.round(top.h.wind_gusts_10m[i])} km/u</small></div>`; }).join('')}</div></div>
+      <div class="groep">${vd.map(({ t, i }) => { const [ic] = WC(top.d.weather_code[i]), a = top.d.temperature_2m_min[i], b = top.d.temperature_2m_max[i], sn = top.d.snowfall_sum[i]; return `<div class="rij stil dagr"><span class="m"><b>${t === dag(nu) ? 'Vandaag' : new Intl.DateTimeFormat('nl-NL', { weekday: 'long' }).format(new Date(t + 'T12:00')).replace(/^./, c => c.toUpperCase())}</b><small>${sn >= .5 ? Math.round(sn) + ' cm sneeuw' : 'Geen sneeuw'}</small>${top.d.wind_gusts_10m_max[i] >= 50 ? `<small style="color:var(--let)">Vlagen ${Math.round(top.d.wind_gusts_10m_max[i])} km/u</small>` : ''}</span>${icoon(ic)}<span class="r cijfer">${graad(a)}</span><span class="band"><i style="left:${((a - lo) / sp * 100).toFixed(0)}%;right:${((hi - b) / sp * 100).toFixed(0)}%"></i></span><span class="r cijfer"><b>${graad(b)}</b></span></div>`; }).join('')}</div>
+      <p class="bij na">Verwachting van ${dag(new Date(S.weer.t)) === dag(nu) ? klok(new Date(S.weer.t)) : datum(new Date(S.weer.t))}${vers ? '' : ', dus verouderd'}, voor 2.050 m. Wind is de zwaarste vlaag; bij harde wind gaan liften dicht.</p>`;
     }
   }
   if (!S.weer) h += tip('De weersverwachting is nog niet opgehaald. Daar is internet voor nodig.', 'kalm', 'info');
-  if (zones.length) h += `<h3 class="kopje">Sneeuw nu</h3><p class="bij">Volgens de stations, ${versheid(d.t)}.</p><div class="zones">${zones.map(w => `<div class="zone"><h3>${esc(naam(w))}${w.hoogte ? ` <span class="bij">${getal(w.hoogte)} m</span>` : ''}</h3><div class="maten">${maat('sneeuw', esc(w.sneeuw || '?'))}${w.temp_ochtend ? maat('ochtend', esc(w.temp_ochtend)) : ''}${w.temp_middag ? maat('middag', esc(w.temp_middag)) : ''}${+w.lawine ? maat('lawine', w.lawine + ' van 5') : ''}</div></div>`).join('')}</div>`;
+  if (zones.length) h += `<h3 class="kopje">Sneeuw nu</h3><p class="bij">Volgens de stations, ${versheid(d.t)}.</p><div class="groep">${zones.map(w => `<div class="rij stil kaal"><span class="m"><b>${esc(naam(w))}</b><small>${[w.hoogte && getal(w.hoogte) + ' m', w.temp_ochtend && 'ochtend ' + esc(w.temp_ochtend), w.temp_middag && 'middag ' + esc(w.temp_middag)].filter(Boolean).join(' · ')}</small></span><span class="r cijfer"><b>${esc(w.sneeuw || 'Onbekend')}</b>${+w.lawine ? `<span class="tijd">lawine ${w.lawine} van 5</span>` : ''}</span></div>`).join('')}</div>`;
   if (law) h += tip(`Lawinegevaar ${law} van 5 (${lw[law]}) in de cijfers van Châtel en Avoriaz. Dat gaat over buiten de pistes; blijf daar weg zonder kennis en spullen.`);
-  h += `<h3 class="kopje">Webcams</h3><p class="bij">Alleen met internet.</p><div class="cams">${[['Châtel', 'chatel'], ['Avoriaz', 'avoriaz-1800'], ['Champéry', 'champery'], ['Les Crosets', 'val-dilliez-les-crosets-champoussin'], ['Morgins', 'morgins'], ['Morzine', 'morzine-avoriaz'], ['Les Gets', 'les-gets'], ['Torgon', 'torgon']].map(([n, s]) => `<a class="k" href="https://www.portesdusoleil.com/webcams/webcam-${s}/" target="_blank" rel="noopener">${icoon('camera')}${n}</a>`).join('')}</div>${hulpBlok().replace('hierboven', 'uit "Hier ben je" (tik op de plekbalk)')}<p class="bij">Weer: Open-Meteo.</p>`;
+  h += `<h3 class="kopje">Webcams</h3><p class="bij">Alleen met internet.</p><div class="cams">${[['Châtel', 'chatel'], ['Avoriaz', 'avoriaz-1800'], ['Champéry', 'champery'], ['Les Crosets', 'val-dilliez-les-crosets-champoussin'], ['Morgins', 'morgins'], ['Morzine', 'morzine-avoriaz'], ['Les Gets', 'les-gets'], ['Torgon', 'torgon']].map(([n, s]) => `<a href="https://www.portesdusoleil.com/webcams/webcam-${s}/" target="_blank" rel="noopener">${icoon('camera')}${n}</a>`).join('')}</div>${hulpBlok().replace('hierboven', 'uit "Hier ben je" (tik op de plekbalk)')}<p class="bij na">Weer: Open-Meteo.</p>`;
   toon(h, { id: 'sneeuw', vol: true }); haalWeer();
 }
 
 // ---------- filters en over
 function toonFilter() {
-  const sch = (d, a, t, s = '') => `<button class="schakel" data-do="${d}" aria-pressed="${!!a}"><span class="m"><b>${t}</b>${s ? `<small>${s}</small>` : ''}</span></button>`;
   const n = D.pd.pistes.filter(p => p.naam).length;
-  toon(`<h2>Op de kaart</h2><div class="opties">${Object.keys(F0.kleur).map(k => `<button class="opt" data-do="fk:${k}" aria-pressed="${F.kleur[k]}"><i style="--k:${KLEUR[k]}"></i>${KLEURNAAM[k]}</button>`).join('')}</div>
-    <div style="margin-top:10px">${sch('f:alleenOpen', F.alleenOpen, 'Alleen wat open is', stand.vanVandaag ? 'Verbergt wat volgens de stand dicht is' : 'Werkt pas met een stand van vandaag')}${sch('f:vlak', F.vlak, 'Vlakke stukken', 'Oranje: hier valt een snowboard stil')}${sch('f:geenSleep', F.geenSleep, 'Sleepliften verbergen')}</div>
-    <h3 class="kopje">Plekken</h3><div class="opties">${Object.keys(F0.plek).map(k => `<button class="opt" data-do="fp:${k}" aria-pressed="${F.plek[k]}">${PLEKNAAM[k]}</button>`).join('')}</div>
-    <p class="bij" style="margin-top:16px">Je hebt ${S.gereden.size} van de ${n} pistes met een naam afgevinkt.</p>
-    <div class="kn"><button class="k" data-do="over">${icoon('info')}Over deze kaart</button></div>`, { id: 'filter' });
+  toon(`<h2>Kaartlagen</h2>
+    <div class="groep kl">${Object.keys(F0.kleur).map(k => `<button data-do="fk:${k}" aria-pressed="${F.kleur[k]}"><i style="--k:${KLEUR[k]}">${icoon('vink')}</i>${KLEURNAAM[k]}</button>`).join('')}</div>
+    <div class="groep">${schakel('f:alleenOpen', F.alleenOpen, 'Alleen wat open is', { uitleg: stand.vanVandaag ? 'Verbergt wat volgens de stand dicht is' : 'Werkt pas met een stand van vandaag' })}${schakel('f:vlak', F.vlak, 'Vlakke stukken', { uitleg: 'Oranje: hier valt een snowboard stil' })}${schakel('f:geenSleep', F.geenSleep, 'Sleepliften verbergen')}</div>
+    <h3 class="kopje">Plekken</h3><div class="groep">${Object.keys(F0.plek).map(k => schakel('fp:' + k, F.plek[k], PLEKNAAM[k], { teken: vak(k) })).join('')}</div>
+    <div class="groep"><button class="rij pijl" data-do="over"><span class="bord vk" style="--k:#8e8e93">${icoon('info')}</span><span class="m"><b>Over deze kaart</b><small>${S.gereden.size} van de ${n} pistes afgevinkt</small></span></button></div>`, { id: 'filter' });
 }
 let instal = null; addEventListener('beforeinstallprompt', e => { e.preventDefault(); instal = e; if (bladOp === 'over') toonOver(); });
 function toonOver() {
   const los = APP || matchMedia('(display-mode: standalone)').matches || navigator.standalone, ios = /iPhone|iPad/.test(navigator.userAgent);
-  toon(`<h2>Pistekaart Portes du Soleil</h2>
-    ${S.offline ? tip(APP ? 'De hele kaart zit in de app. Hij werkt ook zonder internet; met internet ververst hij de stand en het weer.' : 'De hele kaart staat op je telefoon. Hij opent ook zonder internet.', 'kalm', 'vink') : tip(`Nog aan het opslaan (${S.laad || 0}%). Hou de kaart open met internet tot dit klaar is.`, '', 'offline')}
-    ${los ? '' : `<h3 class="kopje">Zet hem op je beginscherm</h3><p>${ios ? 'Open de kaart in Safari, tik op het deelknopje en kies "Zet op beginscherm". Open hem daarna een keer vanaf het beginscherm met internet, want de iPhone bewaart die versie apart.' : 'Tik in Chrome op de drie puntjes en kies "Toevoegen aan startscherm" of "App installeren".'}</p>${instal ? `<div class="kn"><button class="k hoofd" data-do="instal">${icoon('offline')}Zet op beginscherm</button></div>` : ''}${S.apk && /Android/.test(navigator.userAgent) ? `<p class="bij" style="margin-top:12px">Liever een gewone app? <a href="${APK}">Download de Android-app</a> (24 MB).</p>` : ''}`}
-    ${tip('Deze kaart vervangt de borden en de pistedienst niet. Pistes en vlakke stukken kunnen in het echt anders liggen. Een dicht bord is dicht, ook als de kaart open zegt.', 'rood')}
-    <h3 class="kopje">Hoe het werkt</h3><p>Tik op een piste, lift of plek voor details. Hou je vinger op de kaart om een punt te kiezen. Met twee vingers draai en kantel je. Zonder internet zie je de laatste stand met de tijd erbij; van een andere dag laat de kaart open en dicht weg.</p>
-    <h3 class="kopje">Bronnen</h3><p class="tekst bij">Pistes, liften en plekken: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-bijdragers</a> (ODbL), basiskaart via Protomaps. Hoogtes: IGN RGE ALTI en swisstopo swissALTI3D. Stand en sneeuw: portesdusoleil.com, lesgets.com en skipass-pds-ch.ch. Weer: Open-Meteo. Kaartsoftware: MapLibre. Letter: Sofia Sans. Dit is geen officiële kaart van Portes du Soleil.</p><p class="bij">Versie ${esc(VERSIE)}</p>`, { id: 'over' });
+  const uitleg = [['punt', 'Tik op een piste, lift of plek voor details.'], ['plus', 'Hou je vinger op de kaart om een punt te kiezen.'], ['wissel2', 'Draai en kantel met twee vingers.'], ['klok', 'Zonder internet zie je de laatste stand, met de tijd erbij.']];
+  toon(`<div class="over"><img src="iconen/icoon-192.png" alt=""><h2>Pistekaart</h2><p>Portes du Soleil</p></div>
+    ${S.offline ? tip(APP ? 'De hele kaart zit in de app en werkt zonder internet. Met internet ververst hij de stand en het weer.' : 'De hele kaart staat op je telefoon en opent ook zonder internet.', '', 'vink').replace('class="ic', 'style="color:var(--open)" class="ic') : tip(`Nog aan het opslaan${S.laad ? ` (${S.laad}%)` : ''}. Hou de kaart open met internet tot dit klaar is.`, 'kalm', 'offline')}
+    ${tip('Deze kaart vervangt de borden en de pistedienst niet. Een dicht bord is dicht, ook als de kaart open zegt. Pistes en vlakke stukken kunnen in het echt anders liggen.', 'rood')}
+    ${los ? '' : `<h3 class="kopje">Zet hem op je beginscherm</h3><div class="groep rust">${ios ? 'Open de kaart in Safari, tik op het deelknopje en kies "Zet op beginscherm". Open hem daarna een keer vanaf het beginscherm met internet, want de iPhone bewaart die versie apart.' : 'Tik in Chrome op de drie puntjes en kies "Toevoegen aan startscherm" of "App installeren".'}</div>${instal ? '<div class="kn"><button class="k hoofd" data-do="instal">Zet op beginscherm</button></div>' : ''}${S.apk && /Android/.test(navigator.userAgent) ? `<div class="groep"><a class="rij pijl" href="${APK}"><span class="bord vk" style="--k:#2a9d4a">${icoon('offline')}</span><span class="m"><b>Android-app</b><small>Downloaden, 21 MB</small></span></a></div>` : ''}`}
+    <h3 class="kopje">Zo werkt het</h3><div class="groep">${uitleg.map(([i, t]) => `<div class="rij stil"><span class="bord vk" style="--k:#8e8e93">${icoon(i)}</span><span class="m" style="font-size:15px;line-height:1.35">${t}</span></div>`).join('')}</div>
+    <h3 class="kopje">Bronnen</h3><p class="tekst bij">Pistes, liften en plekken: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-bijdragers</a> (ODbL), basiskaart via Protomaps. Hoogtes: IGN RGE ALTI en swisstopo swissALTI3D. Stand en sneeuw: portesdusoleil.com, lesgets.com en skipass-pds-ch.ch. Weer: Open-Meteo. Kaartsoftware: MapLibre. Letter: Inter. Dit is geen officiële kaart van Portes du Soleil.</p><p class="bij na">Versie ${esc(VERSIE)}</p>`, { id: 'over' });
 }
 
 // ---------- gps
@@ -384,7 +444,7 @@ async function plekbalk() {
   const b = $('#plekbalk'); if (!S.gps) { b.hidden = true; return; }
   const g = S.gps, p = net.bijPiste(g.ll, 60), h = await hoogte(g.ll), q = p && D.pd.pistes[p.p];
   if (h) g.h = h;
-  b.innerHTML = `<b>${q ? `<i style="width:13px;height:13px;border-radius:50%;flex:none;background:${KLEUR[kleurVan(q)]}"></i>` : ''}${q ? esc(pnaam(q)) : 'Niet op een piste'}</b><small class="cijfer">${h ? getal(h) + ' m hoog · ' : ''}op ${meters(S.gps.acc)} nauwkeurig</small>`; b.hidden = false;
+  b.innerHTML = `<b>${q ? `<i style="background:${KLEUR[kleurVan(q)]}"></i>` : ''}${q ? esc(pnaam(q)) : 'Niet op een piste'}</b><small class="cijfer">${h ? getal(h) + ' m hoog · ' : ''}op ${meters(S.gps.acc)} nauwkeurig</small>`; b.hidden = false; document.body.classList.add('met-plek');
 }
 
 // ---------- mijn dag: afdalingen, meters en snelheid. Alles blijft op de telefoon.
@@ -415,20 +475,20 @@ async function toonDag() {
   const dagen = spoorDagen(), kmu = v => Math.round(v * 3.6) + ' km/u', t = s => klok(new Date(s * 1000));
   const rij = (x, i) => { const l = x.soort === 'lift' ? D.liften[x.lift] : null, namen = x.pistes?.filter(q => D.pd.pistes[q].naam) || [];
     return `<button class="rij" data-do="dagstuk:${i}">${l ? vak(l.soort) : x.soort === 'op' ? vak('lopen') : bord(namen.length ? kleurVan(D.pd.pistes[namen[0]]) : 'geen')}<span class="m"><b>${l ? esc(l.naam || SOORTNAAM[l.soort]) : x.soort === 'op' ? 'Omhoog, geen bekende lift' : esc(namen.slice(0, 2).map(q => D.pd.pistes[q].naam).join(', ') || 'Afdaling') + (namen.length > 2 ? ` en ${namen.length - 2} meer` : '')}</b><small>${l || x.soort === 'op' ? `${getal(Math.abs(x.h1 - x.h0))} m ${x.h1 < x.h0 ? 'omlaag' : 'omhoog'}` : `${meters(x.m)}, ${getal(x.h0 - x.h1)} m omlaag, top ${kmu(x.top)}`}</small></span><span class="r cijfer">${t(x.t0)}</span></button>`; };
+  const tegel = (k, n, w) => `<div style="--k:var(--${k})"><span>${n}</span><b>${w}</b></div>`;
   toon(`<h2>Mijn dag</h2>
-    ${dagen.length > 1 ? `<div class="opties">${dagen.map(x => `<button class="opt" data-do="dagkies:${x}" aria-pressed="${x === d}">${x === vandaag ? 'Vandaag' : new Intl.DateTimeFormat('nl-NL', { weekday: 'short', day: 'numeric' }).format(new Date(x + 'T12:00'))}</button>`).join('')}</div>` : ''}
-    ${d === vandaag ? `<div class="kn"><button class="k ${aan ? '' : 'hoofd'}" data-do="dagaan:${aan ? 0 : 1}">${icoon('dag')}${aan ? 'Stoppen met bijhouden' : 'Dag bijhouden'}</button></div>${aan ? `<p class="bij" style="margin-top:10px">${APP ? 'Loopt door met het scherm uit en stopt vanzelf om 19:00.' : 'Loopt alleen zolang de kaart in beeld is. De Android-app gaat door met het scherm uit.'}</p>` : ''}` : ''}
-    ${u.delen.length ? `<div class="maten">${maat(u.afdalingen === 1 ? 'afdaling' : 'afdalingen', u.afdalingen)}${maat('omlaag', getal(u.daal) + ' m')}${maat('gereden', meters(u.m))}${maat('topsnelheid', kmu(u.top))}</div>
-      <div style="margin-top:10px">${u.delen.map((x, i) => x.soort === 'op' && x.h1 - x.h0 < 80 ? '' : rij(x, i)).reverse().join('')}</div>
-      <div class="kn"><button class="k" data-do="dagdeel">${icoon('deel')}Delen</button><button class="k" data-do="dagwis">${icoon('weg')}Wissen</button></div><p class="bij" style="margin-top:12px">Pistes die je reed zijn afgevinkt. Snelheid en hoogte zijn een schatting uit gps.</p>`
-    : tip(p.length ? 'Nog geen hele afdaling of lift gezien. Na ongeveer 30 meter hoogteverschil verschijnt hij hier.' : d === vandaag ? 'Zet het aan bij je eerste lift. Je ziet dan je afdalingen, meters en topsnelheid, en gereden pistes worden vanzelf afgevinkt. Alles blijft op je telefoon.' : 'Op deze dag is niets bijgehouden.', 'kalm', 'info')}`, { id: 'dag' });
+    ${dagen.length > 1 ? `<div class="dagen">${dagen.map(x => `<button class="opt" data-do="dagkies:${x}" aria-pressed="${x === d}">${x === vandaag ? 'Vandaag' : new Intl.DateTimeFormat('nl-NL', { weekday: 'short', day: 'numeric' }).format(new Date(x + 'T12:00'))}</button>`).join('')}</div>` : ''}
+    ${u.delen.length ? `<div class="tegels">${tegel('dicht', u.afdalingen === 1 ? 'Afdaling' : 'Afdalingen', u.afdalingen)}${tegel('tint', 'Omlaag', getal(u.daal) + ' m')}${tegel('open', 'Gereden', meters(u.m))}${tegel('let', 'Topsnelheid', kmu(u.top))}</div>` : leegte('dag', p.length ? 'Nog geen afdaling' : d === vandaag ? 'Hou je dag bij' : 'Niets bijgehouden', p.length ? 'Na ongeveer 30 meter hoogteverschil verschijnt hij hier.' : d === vandaag ? 'Start bij je eerste lift. Je ziet je afdalingen, meters en topsnelheid, en gereden pistes worden vanzelf afgevinkt. Alles blijft op je telefoon.' : 'Op deze dag stond het bijhouden uit.').replace('56px', '30px')}
+    ${d === vandaag ? `<div class="kn"><button class="k ${aan ? 'stop' : 'start'}" data-do="dagaan:${aan ? 0 : 1}">${aan ? 'Stop met bijhouden' : u.delen.length ? 'Ga verder' : 'Start'}</button></div>${aan ? `<p class="bij na">${APP ? 'Loopt door met het scherm uit en stopt vanzelf om 19:00.' : 'Loopt alleen zolang de kaart in beeld is. De Android-app gaat door met het scherm uit.'}</p>` : ''}` : ''}
+    ${u.delen.length ? `<h3 class="kopje">Verloop</h3><div class="groep">${u.delen.map((x, i) => x.soort === 'op' && x.h1 - x.h0 < 80 ? '' : rij(x, i)).reverse().join('')}</div>
+      <div class="kn twee"><button class="k" data-do="dagdeel">Deel</button><button class="k stop" data-do="dagwis">Wis</button></div><p class="bij na">Snelheid en hoogte zijn een schatting uit gps.</p>` : ''}`, { id: 'dag' });
 }
 
 // ---------- stand
 function standChip() {
   const c = $('#standchip'), d = stand.data; let k, t;
-  if (!d) { k = 'weg'; t = navigator.onLine ? 'Stand laden' : 'Geen stand'; } else if (!stand.vanVandaag) { k = 'weg'; t = 'Stand van ' + (Date.now() - new Date(d.t) < 864e5 * 1.5 ? 'gisteren' : datum(new Date(d.t)).replace(/^\w+ /, '')); } else { k = stand.leeftijd < 45 ? 'vers' : 'oud'; t = (avond() ? 'Open vandaag, liften nu dicht' : 'Stand ' + klok(new Date(d.t))) + (navigator.onLine ? '' : ', geen internet'); }
-  c.className = 'chip ' + k; $('span', c).textContent = t;
+  if (!d) { k = 'weg'; t = navigator.onLine ? 'Stand laden' : 'Geen stand'; } else if (!stand.vanVandaag) { k = 'weg'; t = 'Stand van ' + (Date.now() - new Date(d.t) < 864e5 * 1.5 ? 'gisteren' : datum(new Date(d.t)).replace(/^\w+ /, '')); } else { k = avond() ? 'rust' : stand.leeftijd < 45 ? 'vers' : 'oud'; t = (avond() ? 'Open vandaag, liften nu dicht' : 'Stand ' + klok(new Date(d.t))) + (navigator.onLine ? '' : ', geen internet'); }
+  c.className = 'chip glas ' + k; $('span', c).textContent = t;
 }
 let vulT = null, vulKey = '';
 // na sluitingstijd is alles dicht; de kaart toont dan wat er overdag open was, anders is hij 's avonds nutteloos
@@ -464,7 +524,7 @@ async function haalPak(p, zeg) {
 }
 async function slaOp() {
   const c = await caches.open(OPSLAG), tot = Object.values(PAKKEN).reduce((a, p) => a + p.b, 0); let klaar = 0; const chip = $('#laadchip');
-  const zeg = x => { S.laad = Math.min(99, Math.round(x / tot * 100)); chip.hidden = false; $('span', chip).textContent = `Opslaan ${S.laad}%`; chip.style.backgroundImage = `linear-gradient(90deg, #ffb800 ${S.laad}%, transparent 0)`; };
+  const zeg = x => { S.laad = Math.min(99, Math.round(x / tot * 100)); chip.hidden = false; $('span', chip).textContent = `Opslaan ${S.laad}%`; chip.style.setProperty('--p', S.laad); };
   zeg(0);
   for (const [n, p] of Object.entries(PAKKEN)) {
     if (!(await c.match(p.u))) {
@@ -493,7 +553,7 @@ async function offline() {
     if (sw && !was) melding('Klaar. De kaart werkt nu ook zonder internet.', null, null, 7000);
     if (bladOp === 'over') toonOver();
   } catch (e) {
-    console.warn('opslaan', e); $('#laadchip').hidden = false; $('#laadchip span').textContent = 'Nog niet offline'; $('#laadchip').style.backgroundImage = '';
+    console.warn('opslaan', e); $('#laadchip').hidden = false; $('#laadchip span').textContent = 'Nog niet offline'; $('#laadchip').style.setProperty('--p', 0);
     setTimeout(() => { if (navigator.onLine) offline(); }, Math.min(60000, 2000 * 2 ** poging++));
   } finally { bezig = false; }
 }
@@ -506,12 +566,12 @@ const DOE = {
   '3d': () => { const aan = !map.getTerrain(); if (aan) { map.setTerrain({ source: 'terrein', exaggeration: 1.2 }); map.easeTo({ pitch: 62, duration: 900 }); } else { map.easeTo({ pitch: 0, duration: 600 }); setTimeout(() => map.setTerrain(null), 620); } $('#k3d').setAttribute('aria-pressed', aan); },
   noord: () => map.easeTo({ bearing: 0, duration: 400 }), gps: () => { if (S.volg && S.gps) { S.volg = false; $('#kgps').setAttribute('aria-pressed', 'false'); } else startGps(); }, mijnplek: () => S.gps && toonPunt(S.gps.ll, { gps: true }),
   tab: t => { if (t === 'kaart') { if (S.tab === 'route') { tekenRoute(null); S.res = null; } sluit(); merk([]); } else if (t === 'route') toonRoute(); else { if (S.tab === 'route') tekenRoute(null); ({ open: toonOpen, eten: toonEten, sneeuw: toonSneeuw })[t](); } },
-  open: (t, id) => { blad.classList.remove('vol'); bladOp = null; tabAan('kaart'); ({ p: toonPiste, l: toonLift, q: toonPlek })[t](+id, true); },
+  open: (t, id) => { bladOp = null; tabAan('kaart'); ({ p: toonPiste, l: toonLift, q: toonPlek })[t](+id, true); },
   ok: k => { S.openKeuze = k; toonOpen(); }, ep: v => { S.etenPiste = v === '1'; toonEten(); }, ververs: () => ververs(true),
   gereden: id => { id = +id; S.gereden.has(id) ? S.gereden.delete(id) : S.gereden.add(id); bewaar('gereden', [...S.gereden]); toonPiste(id); },
   naar: (t, id) => { merk([]); zetRoute('naar', t === 'x' ? { t: 'x', ll: S.punt, naam: S.punten.find(p => afstand(p.ll, S.punt) < 3)?.naam || 'Punt op de kaart' } : plek(t, +id)); }, van: (t, id) => zetRoute('van', plek(t === 'l' ? 'lb' : t, +id)),
   kies: k => openZoek(k), wissel: () => { [R.van, R.naar] = [R.naar, R.van]; if (R.naar?.t === 'gps') R.naar = S.gps ? { t: 'x', ll: S.gps.ll, naam: 'Waar ik was' } : null; bewaar('route', R); toonRoute(); },
-  opt: k => { R[k] = !R[k]; bewaar('route', R); toonRoute(); }, max: n => { R.max = +n; bewaar('route', R); toonRoute(); }, stap: i => { const x = S.res.stappen[+i]; blad.classList.remove('vol'); maatBlad(); pas(x.c, 15.6); },
+  opt: k => { R[k] = !R[k]; bewaar('route', R); toonRoute(); }, max: n => { R.max = +n; bewaar('route', R); toonRoute(); }, stap: i => { const x = S.res.stappen[+i]; zetHalf(); pas(x.c, 15.6); },
   gekozen: (t, id) => {
     const k = S.kies; sluitZoek();
     if (t === 'kaart') { S.wijs = k; sluit(false); return melding('Tik op de kaart op de plek.', 'Annuleren', () => { S.wijs = null; toonRoute(); }, 0); }
@@ -522,22 +582,21 @@ const DOE = {
     DOE.open(t, id);
   },
   f: k => { F[k] = !F[k]; bewaar('filter', F); hervul(); toonFilter(); }, fk: k => { F.kleur[k] = !F.kleur[k]; bewaar('filter', F); hervul(); toonFilter(); }, fp: k => { F.plek[k] = !F.plek[k]; bewaar('filter', F); hervul(); toonFilter(); },
-  puntop: () => { const n = prompt('Hoe heet dit punt?', 'Afspreekpunt'); if (!n) return; S.punten.push({ naam: n.slice(0, 40), ll: S.punt }); bewaar('punten', S.punten); merk([]); toonPunt(S.punt); },
+  puntop: async () => { const n = await vraag('Hoe heet dit punt?', '', { invoer: 'Afspreekpunt', ok: 'Bewaar' }); if (!n) return; S.punten.push({ naam: n.slice(0, 40), ll: S.punt }); bewaar('punten', S.punten); merk([]); toonPunt(S.punt); },
   puntweg: i => { S.punten.splice(+i, 1); bewaar('punten', S.punten); merk([]); sluit(); },
   deelplek: () => { const [lo, la] = bladOp === 'gps' && S.gps ? S.gps.ll : S.punt; deel(`Ik ben hier: ${la.toFixed(5)}, ${lo.toFixed(5)}\nhttps://www.google.com/maps?q=${la.toFixed(6)},${lo.toFixed(6)}`); },
   dag: () => { Spoor.dag = dag(new Date()); toonDag(); }, dagkies: d => { Spoor.dag = d; toonDag(); }, dagaan: v => spoorZet(v === '1'),
-  dagstuk: i => { const x = Spoor.u.delen[+i]; blad.classList.remove('vol'); maatBlad(); const c = Spoor.p.slice(x.a ?? 0, (x.b ?? 0) + 1).map(q => [q[1], q[2]]); if (c.length > 1) { map.getSource('keuze').setData(fc([lijn(c, {})])); pas(c, 15.6); } },
+  dagstuk: i => { const x = Spoor.u.delen[+i]; zetHalf(); const c = Spoor.p.slice(x.a ?? 0, (x.b ?? 0) + 1).map(q => [q[1], q[2]]); if (c.length > 1) { map.getSource('keuze').setData(fc([lijn(c, {})])); pas(c, 15.6); } },
   dagdeel: () => { const u = Spoor.u, t = `${Spoor.dag === dag(new Date()) ? 'Vandaag' : datum(new Date(Spoor.dag + 'T12:00'))} in Portes du Soleil: ${u.afdalingen} afdalingen, ${getal(u.daal)} m omlaag, ${meters(u.m)}, top ${Math.round(u.top * 3.6)} km/u.`; deel(t); },
-  dagwis: () => melding('Alles van deze dag wissen?', 'Wissen', () => { if (spoorAan() && Spoor.dag === dag(new Date())) spoorZet(false); if (APP) window.PistekaartApp.spoorWis(Spoor.dag); else localStorage.removeItem('pk.spoor.' + Spoor.dag); toonDag(); }),
+  dagwis: async () => { if (!await vraag('Deze dag wissen?', 'Je afdalingen en snelheden van deze dag verdwijnen van je telefoon.', { ok: 'Wis', gevaar: true })) return; if (spoorAan() && Spoor.dag === dag(new Date())) spoorZet(false); if (APP) window.PistekaartApp.spoorWis(Spoor.dag); else localStorage.removeItem('pk.spoor.' + Spoor.dag); toonDag(); },
   instal: async () => { instal?.prompt(); await instal?.userChoice; instal = null; toonOver(); },
 };
 // de terugknop van Android: sluit wat open staat; false betekent dat er niets meer te sluiten was
 let wacht_ = false; // er staat een stap in de geschiedenis die een open blad voorstelt
-const ietsOpen = () => !blad.hidden || !$('#zoeker').hidden;
+const ietsOpen = () => B.open || !$('#zoeker').hidden || !!$('#vraag');
 function geschiedenis() { if (APP) return; if (ietsOpen() && !wacht_) { wacht_ = true; history.pushState({ kaart: 1 }, ''); } }
-new MutationObserver(geschiedenis).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
 addEventListener('popstate', () => { wacht_ = false; if (ietsOpen()) { window.kaartTerug(); geschiedenis(); } });
-window.kaartTerug = () => { if (!$('#zoeker').hidden) { sluitZoek(); return true; } if (!blad.hidden) { if (blad.classList.contains('vol') && S.tab === 'kaart') { blad.classList.remove('vol'); maatBlad(); } else DOE.dicht(); return true; } return false; };
+window.kaartTerug = () => { if ($('#vraag')) { $('#vraag .nee').click(); return true; } if (!$('#zoeker').hidden) { sluitZoek(); return true; } if (B.open) { if (B.vol && S.tab === 'kaart') { zetHalf(); } else DOE.dicht(); return true; } return false; };
 document.addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (!b) return; const [a, ...r] = b.dataset.do.split(':'); DOE[a]?.(...r); });
 
 function opKaart() {
@@ -554,7 +613,7 @@ function opKaart() {
     if (S.wijs) { const k = S.wijs, ll = e.lngLat.toArray(); S.wijs = null; $('#melding').hidden = true; const h = await hoogte(ll); return zetRoute(k, { t: 'x', ll: h ? [...ll, h] : ll, naam: 'Punt op de kaart' }); }
     const f = kies(e.point);
     if (S.tab === 'route' && S.res && !f) return;
-    if (!f) { if (!blad.hidden) DOE.dicht(); return; }
+    if (!f) { if (B.open) DOE.dicht(); return; }
     if (S.tab === 'route') tekenRoute(null); tabAan('kaart'); const p = f.properties; if (f.source !== 'plekken') merk([]);
     if (f.source === 'liften' || f.source === 'liftpunt') toonLift(p.l); else if (f.source === 'plekken') toonPlek(p.i); else if (f.source === 'punten') toonPunt(f.geometry.coordinates);
     else toonPiste(p.p ?? D.pd.pistes.findIndex(x => x.naam === p.n && kleurVan(x) === p.k));
@@ -578,9 +637,9 @@ function opKaart() {
     if (APP || 'caches' in window) await uitOpslag(); else for (const [n, p] of Object.entries(PAKKEN)) zetPak(n, p.u);
     map = await maakKaart('kaart', D, haal('zicht', { c: [6.838, 46.252], z: 12.1 }));
     window.kaartTest = { map, D, S, stand, net, toonPiste, toonLift, toonPlek, DOE };
-    hervul(); opKaart(); merk([]); $('#begin').classList.add('weg'); setTimeout(() => $('#begin').remove(), 400);
+    hervul(); opKaart(); merk([]); $('#begin').classList.add('weg'); setTimeout(() => $('#begin').remove(), 450);
     map.addControl(new ml.ScaleControl({ maxWidth: 90 }), 'top-left'); $('.maplibregl-ctrl-top-left').style.display = 'none';
-    addEventListener('resize', maatBlad); new ResizeObserver(maatBlad).observe(blad);
+    addEventListener('resize', () => schik(false));
     if (APP && !stand.vanVandaag) { try { const d = await (await fetch('./stand.json')).json(); if (!stand.data || d.t > stand.data.t) { stand.zet(d); standChip(); hervul(); } } catch { /* zonder stand werkt de kaart ook */ } }
     ververs(); offline(); haalWeer();
     setInterval(() => { if (!document.hidden) { if (navigator.onLine) ververs(); else standChip(); } }, 180000);
