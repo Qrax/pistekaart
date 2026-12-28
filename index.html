@@ -5,8 +5,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Pistekaart Portes du Soleil</title>
 <meta name="description" content="Pistes, liften, stand en eten in Portes du Soleil. Werkt zonder internet.">
-<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#1c1c1e" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f2f2f7">
+<script>
+// licht of donker staat al goed voor het eerste beeld; de keuze zit onder Kaartlagen
+(() => {
+  let k = 'auto'; try { k = JSON.parse(localStorage.getItem('pk.thema')) || 'auto'; } catch { /* geen opslag */ }
+  const m = matchMedia('(prefers-color-scheme: dark)');
+  window.zetThema = nieuw => {
+    if (nieuw) k = nieuw; const d = k === 'donker' || (k !== 'licht' && m.matches);
+    document.documentElement.classList.toggle('donker', d); document.querySelector('meta[name=theme-color]').content = d ? '#1c1c1e' : '#f2f2f7';
+    try { window.PistekaartApp?.thema?.(k, d); } catch { /* oudere app */ } dispatchEvent(new CustomEvent('thema', { detail: d })); return k;
+  };
+  m.addEventListener?.('change', () => zetThema()); zetThema();
+})();
+</script>
 <meta name="robots" content="noindex">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -24,7 +36,10 @@
 
 <header id="boven">
   <button id="zoekknop" class="zoekbalk glas" data-do="zoek"><span class="i" data-i="zoek"></span><span>Zoek piste, lift of eten</span></button>
-  <button id="standchip" class="chip glas" data-do="tab:open"><i class="stip"></i><span>Stand laden</span></button>
+  <button id="groepknop" class="glas" data-do="groep" aria-label="Groep"><span class="i" data-i="groep"></span></button>
+  <button id="standchip" class="chip glas" data-do="os:stand"><i class="stip"></i><span>Stand laden</span></button>
+  <button id="huischip" class="chip glas" data-do="huis" hidden><i class="stip"></i><span></span></button>
+  <button id="volgchip" class="chip glas" data-do="volg" hidden><i class="stip"></i><span></span></button>
   <button id="laadchip" class="chip laad glas" data-do="over" hidden><span></span></button>
 </header>
 
@@ -33,7 +48,6 @@
   <div class="stapel glas">
     <button class="rk" data-do="filter" aria-label="Kaartlagen"><span class="i" data-i="lagen"></span></button>
     <button class="rk" id="k3d" data-do="3d" aria-label="Kaart kantelen" aria-pressed="false"><b>3D</b></button>
-    <button class="rk" id="kdag" data-do="dag" aria-label="Mijn dag" aria-pressed="false"><span class="i" data-i="dag"></span></button>
   </div>
   <button class="rk los glas" id="kgps" data-do="gps" aria-label="Mijn plek" aria-pressed="false"><span class="i" data-i="gps"></span></button>
 </div>
@@ -51,15 +65,17 @@
   <span id="pil"></span>
   <button data-do="tab:kaart" class="aan"><span class="i" data-i="kaart"></span>Kaart</button>
   <button data-do="tab:route"><span class="i" data-i="route"></span>Route</button>
+  <button data-do="tab:dag" id="tabdag"><span class="i" data-i="dag"></span>Mijn dag</button>
   <button data-do="tab:open"><span class="i" data-i="open"></span>Open</button>
   <button data-do="tab:eten"><span class="i" data-i="eten"></span>Eten</button>
-  <button data-do="tab:sneeuw"><span class="i" data-i="sneeuw"></span>Sneeuw</button>
 </nav>
 
 <div id="zoeker" hidden>
   <div class="zkop"><div class="zveld"><span class="i" data-i="zoek"></span><input id="zoekveld" type="search" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" aria-label="Zoeken"></div><button data-do="zoekdicht">Annuleer</button></div>
   <div id="zoeklijst"></div>
 </div>
+<div id="speler" class="glas" hidden><p><i style="background:linear-gradient(90deg,#dc8cff,#8f22cf,#5f0f99)"></i>Hier reed je, donkerder is harder<i style="background:#6b7a96"></i>Lift</p><div class="m"></div><div class="r"></div><button data-do="speelstop" aria-label="Stoppen met afspelen"><span class="i" data-i="sluit"></span></button><u><i></i></u></div>
+<div id="tour" class="glas" role="status" hidden></div>
 <div id="melding" class="glas" role="status" hidden></div>
 <div id="begin"><img src="iconen/icoon-192.png" alt=""><p>Kaart laden</p></div>
 <script src="lib/pmtiles.js"></script>

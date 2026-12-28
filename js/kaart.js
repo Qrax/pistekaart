@@ -1,6 +1,7 @@
 import * as ml from '../lib/maplibre-gl.mjs';
 import { KLEUR } from './hulp.js';
 import { kaartBeelden } from './iconen.js';
+import { volgThema } from './thema.js';
 
 const { PMTiles, FetchSource } = window.pmtiles;
 
@@ -52,12 +53,17 @@ export async function maakKaart(el, D, start) {
       'font-faces': { 'Kaart 500': [{ url: f('fonts/kaart-500.woff2'), 'unicode-range': ['U+0000-024F', 'U+2000-206F'] }], 'Kaart 750': [{ url: f('fonts/kaart-750.woff2'), 'unicode-range': ['U+0000-024F', 'U+2000-206F'] }] },
       sources: {
         relief: { type: 'raster', tiles: ['pak://relief/{z}/{x}/{y}'], tileSize: 512, minzoom: 9, maxzoom: 14, bounds: [6.548, 46.104, 6.987, 46.377] },
+        // luchtfoto's: z15 overal, z16 alleen rond pistes; halve tegels zijn scherp op een telefoon
+        sat15: { type: 'raster', tiles: ['pak://satelliet/{z}/{x}/{y}'], tileSize: 128, minzoom: 10, maxzoom: 15, bounds: [6.592, 46.104, 6.899, 46.331] },
+        sat16: { type: 'raster', tiles: ['pak://satelliet/{z}/{x}/{y}'], tileSize: 128, minzoom: 16, maxzoom: 16, bounds: [6.592, 46.104, 6.899, 46.331] },
         basis: { type: 'vector', tiles: ['pak://basis/{z}/{x}/{y}'], minzoom: 9, maxzoom: 14, bounds: [6.548, 46.104, 6.987, 46.377] },
         terrein: { type: 'raster-dem', tiles: ['pak://terrein/{z}/{x}/{y}'], tileSize: 256, minzoom: 8, maxzoom: 13, encoding: 'terrarium', bounds: [6.548, 46.104, 6.987, 46.377] },
       },
       layers: [
         { id: 'grond', type: 'background', paint: { 'background-color': '#e9eff6' } },
         { id: 'relief', type: 'raster', source: 'relief', paint: { 'raster-fade-duration': 120, 'raster-resampling': 'linear' } },
+        { id: 'sat15', type: 'raster', source: 'sat15', layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 120 } },
+        { id: 'sat16', type: 'raster', source: 'sat16', minzoom: 14.6, layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 120 } },
         { id: 'water', type: 'fill', source: 'basis', 'source-layer': 'water', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#b9d6ea' } },
         { id: 'beek', type: 'line', source: 'basis', 'source-layer': 'water', minzoom: 12.5, filter: ['==', ['get', 'k'], 'r'], paint: { 'line-color': '#9cc3de', 'line-width': Z(12, .6, 16, 2.4), 'line-opacity': .8 } },
         { id: 'pad', type: 'line', source: 'basis', 'source-layer': 'wegen', minzoom: 14, filter: ['==', ['get', 'k'], 0], paint: { 'line-color': '#93a1b4', 'line-width': Z(14, .7, 17, 1.8), 'line-dasharray': [3, 2], 'line-opacity': .75 } },
@@ -65,7 +71,7 @@ export async function maakKaart(el, D, start) {
         { id: 'weg', type: 'line', source: 'basis', 'source-layer': 'wegen', minzoom: 11, filter: ['all', ['in', ['get', 'k'], ['literal', [1, 2, 3]]], ['!', ['has', 't']]], layout: { 'line-cap': 'round' }, paint: { 'line-color': ['case', ['>', ['get', 'k'], 1], '#fdf6de', '#ffffff'], 'line-width': Z(11, ['case', ['>', ['get', 'k'], 1], .8, .1], 14, ['case', ['>', ['get', 'k'], 1], 3.2, 1.5], 17, ['case', ['>', ['get', 'k'], 1], 12.5, 8]) } },
         { id: 'spoor', type: 'line', source: 'basis', 'source-layer': 'wegen', minzoom: 12, filter: ['==', ['get', 'k'], 5], paint: { 'line-color': '#6b7688', 'line-width': 1.4 } },
         { id: 'huis', type: 'fill', source: 'basis', 'source-layer': 'huis', minzoom: 13, paint: { 'fill-color': '#a98f7c', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 13, .55, 15, .9], 'fill-outline-color': '#836c5b' } },
-        { id: 'grens', type: 'line', source: 'basis', 'source-layer': 'grens', paint: { 'line-color': '#7b3f98', 'line-width': Z(9, 1.4, 15, 3.4), 'line-dasharray': [4, 2, 1, 2], 'line-opacity': .6 } },
+        { id: 'grens', type: 'line', source: 'basis', 'source-layer': 'grens', paint: { 'line-color': '#5d6878', 'line-width': Z(9, 1.4, 15, 3.4), 'line-dasharray': [4, 2, 1, 2], 'line-opacity': .6 } },
       ],
     },
   });
@@ -75,7 +81,7 @@ export async function maakKaart(el, D, start) {
 
   const src = (id, d, o = {}) => map.addSource(id, { type: 'geojson', data: d, ...o });
   src('vlakken', fc([])); src('pistes', fc([]), { tolerance: .2 }); src('vlak', fc([])); src('liften', fc([]), { tolerance: .1 }); src('liftpunt', fc([]));
-  src('plekken', fc([])); src('spoor', fc([])); src('route', fc([])); src('keuze', fc([])); src('punten', fc([])); src('namen', fc([]));
+  src('plekken', fc([])); src('spoor', fc([])); src('nauw', fc([])); src('route', fc([])); src('keuze', fc([])); src('punten', fc([])); src('namen', fc([]));
 
   const L = (l, voor) => map.addLayer(l, voor), rond = { 'line-cap': 'round', 'line-join': 'round' };
   const dicht = ['==', ['get', 's'], 'd'], nietDicht = ['!=', ['get', 's'], 'd'];
@@ -83,8 +89,7 @@ export async function maakKaart(el, D, start) {
   // keuze en route liggen als brede gele band onder de piste, zodat de pistekleur zichtbaar blijft
   L({ id: 'keuze-rand', type: 'line', source: 'keuze', layout: rond, paint: { 'line-color': '#5c4a00', 'line-width': Z(10, 7.4, 13, 13, 17, 29), 'line-opacity': .55 } });
   L({ id: 'keuze', type: 'line', source: 'keuze', layout: rond, paint: { 'line-color': '#ffcc00', 'line-width': Z(10, 6, 13, 11, 17, 25) } });
-  L({ id: 'dagspoor-rand', type: 'line', source: 'spoor', layout: rond, paint: { 'line-color': '#ffffff', 'line-width': Z(10, 4, 14, 7, 17, 10) } });
-  L({ id: 'dagspoor', type: 'line', source: 'spoor', layout: rond, paint: { 'line-color': '#af52de', 'line-width': Z(10, 2.4, 14, 4.5, 17, 6.5) } });
+  L({ id: 'nauw', type: 'fill', source: 'nauw', paint: { 'fill-color': '#007aff', 'fill-opacity': .13 } });
   L({ id: 'route-rand', type: 'line', source: 'route', layout: rond, paint: { 'line-color': '#5c4a00', 'line-width': Z(10, 8, 13, 13, 17, 29), 'line-opacity': .55 } });
   L({ id: 'route', type: 'line', source: 'route', layout: rond, paint: { 'line-color': '#ffcc00', 'line-width': Z(10, 6.5, 13, 11, 17, 25) } });
   L({ id: 'route-loop', type: 'line', source: 'route', filter: ['>=', ['get', 's'], 2], paint: { 'line-color': '#10233d', 'line-width': Z(10, 1.6, 15, 3), 'line-dasharray': [.6, 1.8] } });
@@ -103,6 +108,12 @@ export async function maakKaart(el, D, start) {
   L({ id: 'raak', type: 'line', source: 'pistes', paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': 26 } });
   L({ id: 'raak-lift', type: 'line', source: 'liften', paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': 22 } });
 
+  // Mijn dag: een waas over pistes en liften, met de lijn van de dag erbovenop
+  const uit = { visibility: 'none' };
+  L({ id: 'dag-waas', type: 'background', layout: uit, paint: { 'background-color': '#eef3f9', 'background-opacity': .62 } });
+  L({ id: 'dagspoor-rand', type: 'line', source: 'spoor', layout: { ...rond, ...uit }, paint: { 'line-color': '#ffffff', 'line-width': Z(10, 4, 14, 8, 17, 12) } });
+  L({ id: 'dagspoor', type: 'line', source: 'spoor', layout: { ...rond, ...uit }, paint: { 'line-color': ['get', 'k'], 'line-width': Z(10, 2.4, 14, 5, 17, 8) } });
+
   const tekst = (veld, maat, k, o = {}) => ({ 'text-field': veld, 'text-font': [k], 'text-size': maat, 'text-letter-spacing': .01, ...o });
   const halo = (k, b = 1.7) => ({ 'text-color': k, 'text-halo-color': 'rgba(255,255,255,.94)', 'text-halo-width': b, 'text-halo-blur': .2 });
   L({ id: 'n-top', type: 'symbol', source: 'plekken', minzoom: 11, filter: ['all', ['==', ['get', 'c'], 'top'], ['>=', ['get', 'h'], ['step', ['zoom'], 2200, 11.8, 1900, 13, 0]]], layout: { ...tekst(['format', ['get', 'n'], {}, '\n', {}, ['concat', ['to-string', ['get', 'h']], ' m'], { 'font-scale': .88 }], Z(11, 10.5, 15, 13), 'Kaart 500', { 'text-anchor': 'top', 'text-offset': [0, .45], 'text-max-width': 8, 'text-optional': true }), 'icon-image': 'p-top', 'icon-size': .9 }, paint: halo('#33415a') });
@@ -115,9 +126,16 @@ export async function maakKaart(el, D, start) {
   L({ id: 'n-punt', type: 'circle', source: 'punten', paint: { 'circle-radius': 9, 'circle-color': ['get', 'k'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 3 } });
   L({ id: 'n-punt-t', type: 'symbol', source: 'punten', layout: tekst(['get', 'n'], 13, 'Kaart 750', { 'text-offset': [0, 1.3], 'text-anchor': 'top', 'text-optional': true }), paint: halo('#1d1d1f', 2) });
 
+  volgThema(map);
   return map;
 }
 
+// de winterkaart of de luchtfoto; op de foto staan huizen, bossen en water al
+export function zetSatelliet(map, aan) {
+  for (const l of ['sat15', 'sat16']) map.setLayoutProperty(l, 'visibility', aan ? 'visible' : 'none');
+  for (const l of ['water', 'beek', 'huis', 'weg-rand']) map.setLayoutProperty(l, 'visibility', aan ? 'none' : 'visible');
+  map.setPaintProperty('weg', 'line-opacity', aan ? .55 : 1);
+}
 export function vul(map, D, stand, F) {
   const kl = p => p.kleur || 'geen';
   const st = p => stand.piste(p.id) || '';

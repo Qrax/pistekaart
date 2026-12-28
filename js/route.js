@@ -2,7 +2,7 @@
 const KX = 111320 * Math.cos(46.235 * Math.PI / 180), KY = 111180;
 export const afstand = (a, b) => Math.hypot((a[0] - b[0]) * KX, (a[1] - b[1]) * KY);
 const RANG = { groen: 0, blauw: 1, rood: 2, zwart: 3, vrij: 4 };
-const TEMPO = { groen: 4, blauw: 5.5, rood: 5.5, zwart: 4, vrij: 3 };       // meter per seconde, met stops erin
+export const TEMPO = { groen: 4, blauw: 5.5, rood: 5.5, zwart: 4, vrij: 3 };       // meter per seconde, met stops erin
 const WACHT = 180;                                                          // rij en instappen
 export const SOORT = { PISTE: 0, LIFT: 1, LOPEN: 2, VLAK: 3, BUS: 4 };
 
@@ -58,7 +58,7 @@ export class Net {
       const l = this.liften[e[3]], st = o.lift ? o.lift(l.id) : null;
       const sleep = l.soort === 'sleeplift' || l.soort === 'touwlift';
       if (st && (st.s === 'd' || st.s === 'w') && o.alleenOpen) return null;
-      let wacht = WACHT;
+      let wacht = o.wacht ?? WACHT; // eigen wachttijd als die bekend is
       if (t != null) {
         const tot = st && st.tot != null ? st.tot : o.eindOnbekend, van = st && st.van != null ? st.van : null;
         if (tot != null && t + (o.marge || 60) > tot * 60) return null;
@@ -78,8 +78,9 @@ export class Net {
     if (s === 'd') boete += 5400; else if (s === 'm') boete += 2700;
     const v = TEMPO[kl] || 3.5, vlak = Math.min(e[6], e[4]);
     const sec = (e[4] - vlak) / v + vlak / (o.bord ? 1.3 : 2.4) + e[7] * (o.bord ? 9 : 6);
+    const eigen = sec * (o.tempo || 1); // hoe snel jullie zelf rijden
     if (o.bord) boete += vlak * .9 + e[7] * 15;
-    return { sec, boete };
+    return { sec: eigen, boete };
   }
 
   zoek(van, naar, o, t0 = null) {

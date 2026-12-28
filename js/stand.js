@@ -45,7 +45,10 @@ export class Stand {
   }
 
   get tijd() { return this.data ? new Date(this.data.t) : null; }
-  get vanVandaag() { return !!this.data && dag(new Date(this.data.t)) === dag(new Date()); }
+  get vanVandaag() { // per seconde onthouden: de routeplanner vraagt dit duizenden keren
+    const n = Math.floor(Date.now() / 1000), v = this.vv; if (v && v.n === n && v.d === this.data) return v.uit;
+    const uit = !!this.data && dag(new Date(this.data.t)) === dag(new Date()); this.vv = { n, d: this.data, uit }; return uit;
+  }
   get leeftijd() { return this.data ? (Date.now() - new Date(this.data.t)) / 60000 : Infinity; }
 
   // 'o' open, 'd' dicht, 'm' deels open, null onbekend. Een stand van een andere dag telt niet.

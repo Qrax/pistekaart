@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Terug naar de pistekaart</title>
+<style>:root { color-scheme: light dark; } body { margin: 0; min-height: 100dvh; display: grid; place-content: center; justify-items: center; gap: 6px; padding: 24px; box-sizing: border-box; text-align: center; font: 17px/1.4 -apple-system, BlinkMacSystemFont, Inter, system-ui, sans-serif; background: light-dark(#f2f2f7, #1c1c1e); } img { width: 84px; height: 84px; border-radius: 19px; margin-bottom: 10px; } h1 { font-size: 24px; margin: 0; } p { margin: 0; opacity: .7; } a { margin-top: 18px; min-height: 50px; padding: 0 28px; border-radius: 25px; background: #0071e3; color: #fff; font-weight: 600; text-decoration: none; display: grid; place-items: center; }</style>
+</head>
+<body hidden>
+<img src="iconen/icoon-192.png" alt="">
+<h1>Bijna klaar</h1>
+<p>Ga terug naar de app om het af te maken.</p>
+<a id="open">Open de app</a>
+<script>
+// Google stuurt hierheen terug. Begon je in de browser, dan door naar de kaart. Begon je in de Android-app en ging die niet vanzelf open, dan met een knop.
+const h = location.hash.slice(1), s = new URLSearchParams(h).get('state') || '';
+history.replaceState(null, '', location.pathname);
+if (/^a[0-9a-f]{32}$/.test(s)) { document.getElementById('open').href = 'intent://piste.koelman.dev/google.html?h=' + encodeURIComponent(h) + '#Intent;scheme=https;package=nl.pistekaart.pds;end'; document.body.hidden = false; }
+else location.replace('./' + (h ? '#' + h : ''));
+</script>
+</body>
+</html>

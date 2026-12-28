@@ -1,0 +1,14 @@
+[
+ {
+  "relation": [
+   "delegate_permission/common.handle_all_urls"
+  ],
+  "target": {
+   "namespace": "android_app",
+   "package_name": "nl.pistekaart.pds",
+   "sha256_cert_fingerprints": [
+    "05:A8:23:43:18:37:3B:00:03:A0:09:DB:94:9A:73:C3:4C:D7:35:7E:70:EA:A0:05:EB:C5:F2:74:E0:64:D7:6D"
+   ]
+  }
+ }
+]

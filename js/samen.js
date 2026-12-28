@@ -1,0 +1,246 @@
+// Dagplannen en de groep. Krijgt de bouwstenen van app.js mee als x; het rekenwerk zit in plan.js, de server in groep.js.
+import { esc, getal, meters, duur, klok, dag, nuSec, minNaarTijd, bewaar, haal, KLEUR } from './hulp.js';
+import { icoon } from './iconen.js';
+import { afstand, SOORT, TEMPO } from './route.js';
+import { reken, speling, overslaan, tempoUit, naarLink, uitLink } from './plan.js';
+import * as groep from './groep.js';
+import { maakGroepen } from './groepen.js';
+import { APP, BASIS } from './config.js';
+import { ml, fc, lijn } from './kaart.js';
+
+const { G } = groep, LAATST = '2027-01-02', KEUZE = { rustig: 1.4, normaal: 1, vlot: .75 };
+const LIDKLEUR = ['#b45309', '#7c3aed', '#0f766e', '#be185d', '#1d4ed8', '#15803d', '#b91c1c', '#475569'];
+const eerste = n => (n || '?').trim()[0].toUpperCase(), en = l => l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' en ' + l.at(-1);
+const nieuwId = () => [...crypto.getRandomValues(new Uint8Array(12))].map(b => (b % 36).toString(36)).join('');
+
+export function maakSamen(x) {
+  const { $, D, S, R, map, net, stand, toon, sluit, tabAan, melding, vraag, openZoek, merk, pas, seg, schakel, knopA, tip, leegte, bord, vak, kop, plek, kleurVan, pnaam, SOORTNAAM } = x;
+  const vandaag = () => dag(new Date()), dagNaam = x.dagNaam;
+  let P = null, los_ = null, open = -1, sp = null, L = haal('loop', null), live = null; if (L?.dag !== vandaag()) L = null;
+
+  // ---------- tempo: vast gekozen, of uit je bijgehouden dagen
+  const eigen = () => tempoUit(Object.values(haal('dagsom', {})));
+  function tempoVoor(leden = []) {
+    if (KEUZE[R.tempo]) return { tempo: KEUZE[R.tempo], bron: 'keuze' };
+    const l = leden.map(m => ({ n: m.id === G.ik?.id ? 'je eigen' : m.naam, tempo: m.id === G.ik?.id ? eigen()?.tempo ?? m.tempo : m.tempo, wacht: m.wacht })).filter(m => m.tempo); const e = eigen(); if (e && !l.some(m => m.n === 'je eigen') && !leden.length) l.push({ n: 'je eigen', ...e });
+    if (!l.length) return { tempo: 1, bron: 'geen' }; const traag = l.reduce((a, b) => b.tempo > a.tempo ? b : a), w = l.map(m => m.wacht).filter(Boolean); return { tempo: traag.tempo, ...(w.length ? { wacht: Math.max(...w) } : {}), bron: traag.n, aantal: l.length };
+  }
+  const tempoSeg = () => seg([['tempo:eigen', 'Eigen', !KEUZE[R.tempo]], ['tempo:rustig', 'Rustig', R.tempo === 'rustig'], ['tempo:normaal', 'Normaal', R.tempo === 'normaal'], ['tempo:vlot', 'Vlot', R.tempo === 'vlot']]);
+  const tempoTekst = (t = tempoVoor()) => t.bron === 'keuze' ? 'Tijden zijn een schatting met het tempo dat je koos.' : t.bron === 'geen' ? 'Tijden zijn een schatting. Hou een dag bij met Mijn dag, dan rekent de kaart met je eigen tempo.' : `Tijden komen uit ${t.bron === 'je eigen' ? 'je eigen tempo' : `het tempo van ${esc(t.bron)}, de langzaamste die meegaat`}.`;
+
+  // ---------- plan: van opgeslagen stops naar iets waar je mee kunt rekenen
+  function los(s) {
+    if (s.thuis) return S.thuis ? { ll: S.thuis.ll, pauze: s.pauze || 0 } : null; const r = { ll: s.ll, pauze: s.pauze || 0 }; if (s.t !== 'p') return r;
+    const q = D.pd.pistes[s.id], p = q && (pnaam(q) === s.n || q.oud?.includes(s.n)) ? q : D.pd.pistes.find(q => pnaam(q) === s.n && afstand(D.pd.wegen[q.w[0]].c[0], s.ll) < 300); if (!p) return r;
+    const w = (p.pad || p.w).map(i => D.pd.wegen[i].c), e = w.at(-1).at(-1); return { ...r, uit: [e[0], e[1], p.dal], sec: p.len / (TEMPO[p.kleur] || 3.5), m: p.len, daal: p.top - p.dal, lijn: w, piste: p };
+  }
+  const leden = p => (p.mee || []).map(i => G.stand?.leden.find(l => l.id === i)).filter(Boolean);
+  function opties(p) {
+    const modus = p.dag === vandaag() && x.routeModus() === 'nu' ? 'nu' : stand.draaidag ? 'dag' : 'niets', o = x.opties(modus), mee = leden(p), t = tempoVoor(p.groep ? mee : []);
+    return { ...o, max: p.max, alleenOpen: modus !== 'niets', bord: R.bord || mee.some(l => l.bord), tempo: t.tempo, wacht: t.wacht, modus, t };
+  }
+  const autoNaam = p => { const l = [...new Set(p.stops.slice(1).filter(s => !s.thuis && s.n !== p.stops[0]?.n).map(s => s.n))]; return l.length ? l.length > 2 ? `${l[0]}, ${l[1]} en meer` : en(l) : 'Dagplan'; };
+  const dagen = () => { const l = []; for (let d = new Date(vandaag() + 'T12:00'); dag(d) <= LAATST || !l.length; d = new Date(+d + 864e5)) l.push(dag(d)); return l; };
+  const kort = d => d === vandaag() ? 'Vandaag' : d === dag(new Date(Date.now() + 864e5)) ? 'Morgen' : dagNaam(d, { weekday: 'short', day: 'numeric' });
+  const planVan = id => { const p = groep.alle().find(q => q.id === id); return p ? structuredClone(p) : null; };
+  const pauzeT = m => m % 60 ? duur(m * 60) : m / 60 + ' uur';
+  const uur = s => minNaarTijd(Math.round(s / 60));
+  function wijzig(f) { if (!P || (!P.mijn && !P.los)) return; f(P); if (!P.eigenNaam) P.naam = autoNaam(P); sp = null; if (!P.los) groep.planOp(P); toonPlan(); }
+
+  function toonPlannen() {
+    S.rt = 'plan'; tabAan('route'); S.res = null; x.tekenRoute(null); merk([]); P = null; los_ = null; const l = groep.alle(), nu = l.filter(p => p.dag >= vandaag()).sort((a, b) => a.dag.localeCompare(b.dag) || a.start - b.start), oud = l.filter(p => p.dag < vandaag()).sort((a, b) => b.dag.localeCompare(a.dag));
+    const rij = p => { const m = leden(p).map(q => q.id === G.ik?.id ? 'jij' : q.naam), wie = p.mijn ? p.groep && m.length > 1 ? 'met ' + en(m.filter(n => n !== 'jij')) : '' : 'van ' + (G.stand.leden.find(q => q.id === p.van)?.naam || 'iemand'); return `<button class="rij pijl" data-do="plan:${p.id}"><span class="bord vk" style="--k:${p.mijn ? '#0071e3' : '#5e5ce6'}">${icoon(p.mijn ? 'plan' : 'groep')}</span><span class="m"><b>${esc(p.naam)}</b><small>${[p.stops.length === 1 ? '1 stop' : p.stops.length + ' stops', esc(wie), L?.id === p.id ? 'bezig' : ''].filter(Boolean).join(', ')}</small></span><span class="r cijfer">${minNaarTijd(p.start)}</span></button>`; };
+    const perDag = [...new Set(nu.map(p => p.dag))].map(d => `<h3 class="kopje">${['Vandaag', 'Morgen'].includes(kort(d)) ? kort(d) : dagNaam(d)}</h3><div class="groep">${nu.filter(p => p.dag === d).map(rij).join('')}</div>`).join('');
+    toon(`<h2>Route</h2>${kiesSeg('plan')}
+      ${nu.length ? perDag : leegte('plan', 'Plan je dag', 'Kies waar jullie heen willen. De kaart rekent uit hoe laat je waar bent en of je de laatste lift haalt.').replace('class="leegte"', 'class="leegte smal"')}
+      <div class="kn"><button class="k hoofd" data-do="plannieuw">${icoon('plus')}Nieuw plan</button></div>
+      ${G.sleutel ? '' : `<div class="groep"><button class="rij pijl" data-do="groep">${vakG()}<span class="m"><b>Samen plannen</b><small>Log in bij de groep, dan ziet iedereen het plan</small></span></button></div>`}
+      ${oud.length ? `<div class="groep"><details><summary class="rij"><span class="m"><b>Eerdere plannen</b></span></summary>${oud.map(rij).join('')}</details></div>` : ''}`, { id: 'plannen' });
+  }
+  const vakG = () => `<span class="bord vk" style="--k:#5e5ce6">${icoon('groep')}</span>`;
+  const kiesSeg = k => seg([['rt:route', 'Route', k === 'route'], ['rt:plan', 'Plannen', k === 'plan']]);
+  const beginTijd = d => { const n = nuSec() / 60; return d === vandaag() && n > 570 ? Math.min(960, Math.ceil(n / 15) * 15) : 570; };
+  function nieuw() {
+    const n = nuSec() / 60, d = n > 14.5 * 60 && vandaag() < LAATST ? dag(new Date(Date.now() + 864e5)) : vandaag();
+    P = { id: nieuwId(), naam: 'Dagplan', dag: d, start: beginTijd(d), max: R.max, stops: S.thuis ? [{ thuis: 1, n: 'Thuis', pauze: 0 }] : [], groep: !!G.sleutel, mijn: true, mee: G.ik ? [G.ik.id] : [] }; open = -1; sp = null; if (S.thuis) groep.planOp(P); toonPlan(); openZoek('stop');
+  }
+  function stopErbij(p) {
+    if (!P) return; if (p.t === 'gps' && !p.ll) return melding('Nog geen gps. Kies de plek op de kaart.');
+    const eten = p.t === 'q' && D.plekken[p.id]?.c === 'eten', s = p.thuis ? { thuis: 1, n: 'Thuis', pauze: 0 } : { t: ['p', 'l', 'lb', 'q'].includes(p.t) ? p.t : 'x', id: p.t === 'gps' || p.id == null ? null : p.id, n: (p.t === 'gps' ? 'Waar ik was' : p.naam).slice(0, 60), ll: p.ll.filter(v => v != null).map((v, i) => i < 2 ? +v.toFixed(6) : Math.round(v)), pauze: eten ? 60 : 0 };
+    if (P.stops.length >= 16) return melding('Een plan kan zestien stops hebben.'); open = -1; wijzig(q => q.stops.push(s));
+  }
+
+  function legregel(b, i, vanaf) {
+    if (!b.r) return `<li class="been fout"><span>Hier is geen route gevonden</span></li>`; const r = b.r;
+    const stap = (s, j) => { const p = s.s === SOORT.PISTE && typeof s.ref === 'number' ? D.pd.pistes[s.ref] : null, l = s.s === SOORT.LIFT ? D.liften[s.ref] : null; return `<button class="rij kort" data-do="stap:${vanaf + j}">${l ? vak(l.soort) : s.s === SOORT.PISTE ? bord(p ? kleurVan(p) : 'geen') : vak(s.s === SOORT.BUS ? 'bus' : 'lopen')}<span class="m">${esc(l ? l.naam || SOORTNAAM[l.soort] : p ? pnaam(p) : s.s === SOORT.PISTE ? 'Over het pisteveld' : s.s === SOORT.BUS ? 'Skibus' : 'Lopen')}</span><span class="r cijfer">${duur(s.sec)}</span></button>`; };
+    return `<li class="been ${b.fout ? 'fout' : ''}"><details><summary><span class="cijfer">${duur(r.sec)}</span><span>${[r.liften && `${r.liften} ${r.liften === 1 ? 'lift' : 'liften'}`, r.m > 50 && meters(r.m) + ' piste', r.stappen.some(q => q.s === SOORT.BUS) && 'skibus', !r.liften && r.m <= 50 && !r.stappen.some(q => q.s === SOORT.BUS) && 'lopen', b.fout === 'laat' && '<b>te laat voor een lift</b>', b.fout === 'dicht' && '<b>er is onderweg iets dicht</b>'].filter(Boolean).join(', ')}</span>${icoon('neer')}</summary>${r.stappen.map(stap).join('')}</details></li>`;
+  }
+  const stapper = (doe, t, min, max) => `<span class="stapper"><button data-do="${doe}:-1" aria-label="Minder"${min ? ' disabled' : ''}>${icoon('min')}</button><b class="cijfer">${t}</b><button data-do="${doe}:1" aria-label="Meer"${max ? ' disabled' : ''}>${icoon('plus')}</button></span>`;
+  const teken = (s, l) => s.thuis ? `<span class="bord vk" style="--k:#5e5ce6">${icoon('huis')}</span>` : s.t === 'p' ? bord(l?.piste ? kleurVan(l.piste) : 'geen') : vak(s.t === 'l' || s.t === 'lb' ? D.liften[s.id]?.soort || 'gondel' : s.t === 'q' ? (q => q && ['top', 'col'].includes(q.c) ? 'berg' : q && TEGELS.includes(q.c) ? q.c : 'punt')(D.plekken[s.id]) : 'punt');
+  const TEGELS = ['eten', 'wc', 'hulp', 'winkel', 'ski', 'bus', 'uitzicht'];
+
+  function toonPlan(vlieg = true) {
+    if (!P) return toonPlannen(); S.rt = 'plan'; tabAan('route'); const p = P, mag = p.mijn || p.los, st = p.stops.map(los), thuis = p.stops.some(s => s.thuis) && !S.thuis, bezig = L?.id === p.id && p.dag === vandaag();
+    let h = `<h2>${esc(p.naam)}</h2><p class="bij na0">${p.los ? 'Plan uit een link' : p.mijn ? dagNaam(p.dag) : `Van ${esc(G.stand?.leden.find(q => q.id === p.van)?.naam || 'iemand')}, ${dagNaam(p.dag).toLowerCase()}`}</p>`;
+    if (mag && !bezig) h += `<div class="dagen">${[...new Set([...dagen(), p.dag])].sort().map(d => `<button class="opt" data-do="plandag:${d}" aria-pressed="${d === p.dag}">${kort(d)}</button>`).join('')}</div>`;
+    if (thuis) h += tip('Dit plan gaat langs thuis. Zeg eerst waar dat voor jou is; dat blijft op je telefoon.', '', 'huis') + `<div class="kn"><button class="k hoofd" data-do="planthuis">Thuis instellen</button></div>`;
+    let u = null, o = null, stappen = []; if (!thuis && p.stops.length > 1) {
+      o = opties(p); u = reken(net, st, o, p.start * 60); const sl = JSON.stringify([p.stops, p.start, p.max, o.tempo, o.wacht, o.bord, o.geenSleep, o.geenBus, stand.data?.t, o.modus]);
+      if (bezig) h += volgBlok(); else {
+        h += `<div class="totaal"><b class="cijfer">${u.fout ? 'Past niet' : 'Klaar om ' + uur(u.eind)}</b><span>${[`${u.liften} ${u.liften === 1 ? 'lift' : 'liften'}`, meters(u.m) + ' piste', getal(u.daal) + ' m omlaag'].join(' · ')}</span></div>`;
+        if (sp?.sl !== sl) { sp = { sl }; const mijnP = p; setTimeout(() => { if (P !== mijnP || sp?.sl !== sl) return; if (u.fout) sp.weg = overslaan(net, st, o, p.start * 60) ?? -1; else sp.min = speling(net, st, o, p.start * 60); if (S.tab === 'route' && x.bladOp() === 'plan') toonPlan(false); }, 80); }
+        h += u.fout ? foutTip(p, u, o) : speelTip(p, u, o);
+        if (p.dag !== vandaag() && stand.draaidag) h += tip(`Gerekend met de liften en pistes van ${stand.draaidag === vandaag() ? 'vandaag' : dagNaam(stand.draaidag).toLowerCase()}. ${p.dag > vandaag() ? 'Kijk ’s ochtends nog een keer: dan weet de kaart wat er echt open is.' : ''}`, 'kalm', 'info'); else if (o.modus === 'niets') h += tip('Er is nog geen stand van de liften. De kaart weet dus niet wat er open is.', '', 'let');
+      }
+    }
+    if (p.stops.length) {
+      let n = 0; const rijen = p.stops.map((s, i) => { const t = u?.tijden[i], gehad = bezig && i < L.i, l = t && !gehad ? bezig ? live?.aan[i] : i ? t.aan : p.start * 60 : null, laatste = i === p.stops.length - 1, extra = [i === 0 ? gehad ? 'Vertrokken' : 'Vertrek' : '', st[i]?.piste ? meters(st[i].m) + ' rijden' : '', s.pauze && !laatste ? `${pauzeT(s.pauze)} pauze` : '', gehad && i ? 'geweest' : ''].filter(Boolean).join(', ');
+        const kopj = `${teken(s, st[i])}<span class="m"><b>${esc(s.n)}</b>${extra ? `<small>${extra}</small>` : ''}</span>${gehad ? `<span class="r st o kaalst">${icoon('vink')}</span>` : l != null ? `<span class="r"><b class="cijfer">${uur(l)}</b></span>` : ''}`;
+        const li = mag && !bezig ? `<li class="stop"><details data-stop="${i}" ${open === i ? 'open' : ''}><summary class="rij">${kopj}</summary><div class="regel">${i && !laatste ? `<span>Pauze</span>${stapper('planpauze:' + i, s.pauze ? pauzeT(s.pauze) : 'Geen', !s.pauze, s.pauze >= 240)}` : i ? '<span>Hier eindigt je dag</span>' : `<span>Vertrek</span>${stapper('planstart', minNaarTijd(p.start), p.start <= 420, p.start >= 960)}`}</div><div class="regel knopjes">${i ? `<button data-do="planschuif:${i}:-1">${icoon('op')}Eerder</button>` : ''}${laatste ? '' : `<button data-do="planschuif:${i}:1">${icoon('neer')}Later</button>`}<button class="rood" data-do="planstopweg:${i}">${icoon('weg')}Weg</button></div></details></li>` : `<li class="stop"><button class="rij ${gehad ? 'gehad' : ''}" data-do="planzie:${i}">${kopj}</button></li>`;
+        const b = u?.benen[i]; let been_ = ''; if (b && !gehad && !(bezig && i < L.i)) { been_ = legregel(b, i, stappen.length); if (b.r) stappen.push(...b.r.stappen); } n++; return li + been_; });
+      h += `<ol class="groep plan">${rijen.join('')}</ol>`;
+    } else h += leegte('punt', 'Waar beginnen jullie?', 'Kies een lift, een dorp of je plek op de kaart.').replace('class="leegte"', 'class="leegte smal"');
+    if (mag && !bezig) { const e = p.stops[0], z = p.stops.at(-1), terug = p.stops.length > 1 && !(e.thuis && z.thuis) && e.n !== z.n; h += `<div class="kn ${terug ? 'twee' : ''}"><button class="k ${p.stops.length < 2 && !thuis ? 'hoofd' : ''}" data-do="kies:stop">${icoon('plus')}${p.stops.length ? 'Stop erbij' : 'Kies vertrek'}</button>${terug ? `<button class="k" data-do="planterug">${icoon('huis')}${e.thuis ? 'Naar huis' : 'Naar begin'}</button>` : ''}</div>`; }
+    if (bezig) h += `<div class="kn twee"><button class="k" data-do="volgverder">Volgende stop</button><button class="k stop" data-do="volgstop">Stop plan</button></div>`;
+    else if (u && p.dag === vandaag() && !p.los) h += `<div class="kn"><button class="k start" data-do="volgstart">${icoon('speel')}Start dit plan</button></div>`;
+    if (p.los) h += `<div class="kn"><button class="k hoofd" data-do="planbewaar">Bewaar in mijn plannen</button></div>`;
+    if (p.stops.length > 1 && !p.los && G.sleutel && (p.mijn || G.stand)) {
+      const m = leden(p), ik = m.some(l => l.id === G.ik.id); h += `<h3 class="kopje">Wie gaat mee</h3><div class="groep">${p.mijn ? schakel('plangroep', p.groep, 'Deel met de groep', { uitleg: p.groep ? 'Iedereen ziet dit plan en kan zich aanmelden' : 'Alleen jij ziet dit plan' }) : schakel('planmee', ik, 'Ik ga mee')}${p.groep || !p.mijn ? m.map(l => `<div class="rij stil">${avatar(l)}<span class="m"><b>${esc(l.naam)}${l.id === G.ik.id ? ' (jij)' : ''}</b><small>${l.bord ? 'Snowboard' : 'Ski'}</small></span></div>`).join('') : ''}</div>`;
+    }
+    if (mag && p.stops.length > 1 && !bezig) h += `<h3 class="kopje">Opties</h3><div class="groep pad"><p class="bij" style="margin:0">Moeilijkste piste</p>${seg([[1, 'blauw'], [2, 'rood'], [3, 'zwart']].map(([n, k]) => ['planmax:' + n, `<span class="st-k" style="--k:${KLEUR[k]}"></span>${k[0].toUpperCase() + k.slice(1)}`, p.max === n]))}<p class="bij" style="margin-top:10px">Tempo</p>${tempoSeg()}</div>`;
+    if (u) h += `<p class="bij na">${tempoTekst(o.t)}</p>`;
+    if (p.stops.length > 1 && !bezig) h += `<div class="acties">${knopA('plandeel', 'deel', 'Deel link')}${p.mijn ? knopA('plannaam', 'potlood', 'Naam') : p.los ? '' : knopA('plankopie', 'plan', 'Kopieer', { lang: 'Kopieer naar mijn plannen' })}${p.mijn ? knopA('planweg', 'weg', 'Wis') : ''}</div>`; else if (p.mijn && !bezig && p.stops.length) h += `<div class="kn"><button class="k stop" data-do="planweg">Wis plan</button></div>`;
+    toon(h, { id: 'plan' }); document.querySelectorAll('[data-stop]').forEach(d => d.addEventListener('toggle', () => { if (d.open) { open = +d.dataset.stop; document.querySelectorAll('[data-stop][open]').forEach(e => { if (e !== d) e.open = false; }); } else if (open === +d.dataset.stop) open = -1; }));
+    // op de kaart: alle benen plus de pistes die je helemaal rijdt, en de stops met hun nummer
+    if (bezig && live?.u) { stappen = live.u.benen.flatMap(b => b.r ? b.r.stappen : []); } const ritten = st.filter((s, i) => s?.lijn && !(bezig && i < L.i)).flatMap(s => s.lijn.map(c => ({ s: 0, c }))); S.res = stappen.length ? { stappen } : null;
+    map.getSource('keuze').setData(fc([])); map.getSource('route').setData(fc([...stappen, ...ritten].map((s, i) => lijn(s.c, { s: s.s, i })))); document.body.classList.toggle('heeft-route', !!stappen.length);
+    const zien = p.stops.map((s, i) => ({ ll: st[i]?.ll, n: `${i + 1}. ${s.n}`, k: i === 0 ? '#34c759' : i === p.stops.length - 1 ? '#ff3b30' : '#5e5ce6', i })).filter(m => m.ll && !(bezig && m.i < L.i)); const bij = new Map(); for (const m of zien) { const k = m.ll[0].toFixed(4) + m.ll[1].toFixed(4); if (bij.has(k)) bij.get(k).n = bij.get(k).n.replace(/\. /, ` en ${m.i + 1}. `); else bij.set(k, m); } merk([...bij.values()].map(m => ({ ...m, ll: m.ll.slice(0, 2) })));
+    const vk = p.id + p.stops.map(s => s.n).join(); if (vlieg && los_ !== vk && zien.length) { los_ = vk; const c = [...stappen.flatMap(s => s.c), ...zien.map(m => m.ll)]; setTimeout(() => pas(c, 14.5), 30); }
+  }
+  function foutTip(p, u, o) {
+    const s = p.stops[u.fout.i], w = sp?.weg; const wat = { laat: `Je haalt <b>${esc(s.n)}</b> niet voordat de liften sluiten.`, dicht: `Naar <b>${esc(s.n)}</b> is nu geen route met alleen open liften en pistes.`, geen: `Er is geen route naar <b>${esc(s.n)}</b>.` }[u.fout.soort];
+    return tip(`${wat} ${w == null ? '' : w > 0 ? `Sla je <b>${esc(p.stops[w].n)}</b> over, dan past het wel.` : u.fout.soort === 'laat' ? 'Vertrek eerder, of kies minder stops.' : ''}`, 'rood') + (w > 0 && (p.mijn || p.los) ? `<div class="kn"><button class="k" data-do="planstopweg:${w}">Sla ${esc(p.stops[w].n)} over</button></div>` : '');
+  }
+  function speelTip(p, u) {
+    if (sp?.min == null) return tip('Even uitrekenen hoeveel tijd je over hebt.', 'kalm', 'klok'); const m = sp.min, t = m >= 60 ? duur(m * 60) : m + ' min'; if (!u.liften) return '';
+    return m >= 240 ? tip('Ruim op tijd: je hebt <b>meer dan vier uur</b> over tot de laatste lift.', 'goed', 'vink') : m >= 45 ? tip(`Je hebt <b>${t}</b> over tot de laatste lift.`, 'goed', 'vink') : m >= 5 ? tip(`Krap: je hebt maar <b>${t}</b> over tot de laatste lift.`) : tip('Heel krap: mist er iets, dan haal je de laatste lift niet.', 'rood');
+  }
+
+  // ---------- een plan volgen op de dag zelf
+  function rekenLive() {
+    live = null; if (!L) return; const p = planVan(L.id); if (!p || L.dag !== vandaag()) { L = null; bewaar('loop', null); chip(); return; } const st = p.stops.map(los); if (st.includes(null) || !S.gps || !S.binnen) return chip(p);
+    const o = opties(p), nu = nuSec(), hier = S.gps.h ? [...S.gps.ll, S.gps.h] : S.gps.ll; let rest, t0 = nu, vanaf = L.i;
+    if (L.bij) { const h = st[L.i]; t0 = nu + Math.max(0, h.pauze * 60 - (Date.now() - L.bij) / 1000); rest = [{ ...h, pauze: 0 }, ...st.slice(L.i + 1)]; vanaf = L.i + 1; } else rest = [{ ll: hier, pauze: 0 }, ...st.slice(L.i)];
+    if (rest.length < 2) return chip(p); const u = reken(net, rest, o, t0), was = reken(net, st, o, p.start * 60), aan = []; u.tijden.slice(1).forEach((t, i) => { aan[vanaf + i] = t.aan; });
+    live = { u, aan, weg: u.fout ? overslaan(net, rest, o, t0) : null, achter: Math.round((u.eind - was.eind) / 60), vanaf, p, t: Date.now() }; chip(p);
+  }
+  function chip(p) {
+    const c = $('#volgchip'); if (!L || !p) { c.hidden = true; return; } const n = p.stops[L.bij ? L.i + 1 : L.i], t = live?.aan[live.vanaf]; c.hidden = false;
+    c.className = 'chip glas ' + (live?.u.fout ? 'weg' : live ? live.achter > 20 ? 'oud' : 'vers' : 'rust'); $('span', c).textContent = !n ? 'Laatste stop' : live?.u.fout?.soort === 'laat' ? 'Laatste lift lukt zo niet' : `${n.n}${t != null ? ' rond ' + uur(t) : ''}`;
+  }
+  function volgBlok() {
+    const p = P, n = p.stops[L.bij ? L.i + 1 : L.i], t = live?.aan[live.vanaf]; if (!S.gps) return tip('Wacht op gps. Zodra je plek bekend is zie je hoe laat je waar bent.', 'kalm', 'gps'); if (!S.binnen) return tip('Je bent buiten het gebied van de kaart. Het plan loopt verder zodra je er bent.', 'kalm', 'gps'); if (!live || !n) return tip(n ? 'Even rekenen.' : 'Je bent bij de laatste stop.', 'kalm', 'klok');
+    const a = live.achter, s = live.weg != null ? p.stops[live.vanaf + live.weg - 1] : null;
+    return `<div class="totaal"><b class="cijfer">${esc(n.n)}${t != null ? ' ' + uur(t) : ''}</b><span>${L.bij ? `Je bent bij ${esc(p.stops[L.i].n)}. ` : ''}${a > 5 ? `${duur(a * 60)} later dan gepland` : a < -5 ? `${duur(-a * 60)} eerder dan gepland` : 'Op schema'}, klaar om ${uur(live.u.eind)}</span></div>${live.u.fout ? tip(`${live.u.fout.soort === 'laat' ? 'Zo haal je de laatste lift niet.' : 'Onderweg is iets dicht.'}${s ? ` Sla je <b>${esc(s.n)}</b> over, dan lukt het wel.` : live.u.fout.soort === 'laat' ? ' Ga nu richting huis.' : ''}`, 'rood') + (live.u.fout.soort === 'laat' && S.thuis ? `<div class="kn"><button class="k hoofd" data-do="huis">${icoon('huis')}Naar huis</button></div>` : '') : ''}`;
+  }
+  function volgTik(altijd) {
+    if (!L) return; const p = planVan(L.id); if (!p) { L = null; bewaar('loop', null); return chip(); } let nieuw_ = false;
+    if (S.gps) { const s = los(p.stops[L.i] || {}), d = s?.ll ? afstand(S.gps.ll, s.ll) : 1e9, laatste = L.i >= p.stops.length - 1;
+      if (!L.bij && d < 150) { nieuw_ = true; if (laatste) { L = null; bewaar('loop', null); live = null; chip(); melding('Je bent er. Dit plan is klaar.'); if (x.bladOp() === 'plan') toonPlan(false); return; } L.bij = Date.now(); melding(`Je bent bij ${p.stops[L.i].n}.${p.stops[L.i].pauze ? ` ${pauzeT(p.stops[L.i].pauze)} pauze.` : ''}`); navigator.vibrate?.(60); } else if (L.bij && d > 250) { L.i++; L.bij = null; nieuw_ = true; } }
+    if (nieuw_) bewaar('loop', L); if (nieuw_ || altijd || !live || Date.now() - live.t > 45000) { rekenLive(); if (x.bladOp() === 'plan' && P?.id === L?.id) toonPlan(false); }
+  }
+
+  // ---------- groep
+  const avatar = l => `<span class="av" style="--k:${LIDKLEUR[((l.nr || l.id) - 1) % 8]}">${esc(eerste(l.naam))}</span>`;
+  const geleden = t => { const m = Math.floor((Date.now() - t) / 60000); return m < 2 ? 'net' : m < 60 ? m + ' min geleden' : `${Math.floor(m / 60)} u ${String(m % 60).padStart(2, '0')} geleden`; };
+  function waar(ll) {
+    const seg_ = (c, max) => { let b = max; for (let i = 1; i < c.length; i++) { const kx = 77200, ky = 111200, ax = (c[i - 1][0] - ll[0]) * kx, ay = (c[i - 1][1] - ll[1]) * ky, dx = (c[i][0] - c[i - 1][0]) * kx, dy = (c[i][1] - c[i - 1][1]) * ky, l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l)) : 0; b = Math.min(b, Math.hypot(ax + t * dx, ay + t * dy)); } return b; };
+    const p = net.bijPiste(ll, 60); if (p && p.d < 35 && D.pd.pistes[p.p].naam) return 'op ' + D.pd.pistes[p.p].naam; let b = null; for (const l of D.liften) { if (!l.naam) continue; const d = seg_(l.c, 45); if (d < 45 && (!b || d < b.d)) b = { d, n: 'bij lift ' + l.naam }; } if (b) return b.n; if (p && D.pd.pistes[p.p].naam) return 'bij ' + D.pd.pistes[p.p].naam;
+    for (const q of D.plekken) if (q.n && ['plaats', 'eten', 'top'].includes(q.c)) { const d = afstand(q.ll, ll) / (q.c === 'plaats' ? 8 : 1); if (d < 200 && (!b || d < b.d)) b = { d, n: 'bij ' + q.n }; } return b?.n || 'buiten de pistes';
+  }
+  const stippen = new Map();
+  function tekenLeden() {
+    const l = G.sleutel ? (G.stand?.leden || []).filter(m => m.plek && m.id !== G.ik.id && Date.now() - m.plek.t < 3 * 3600e3) : []; for (const [id, m] of stippen) if (!l.some(q => q.id === id)) { m.remove(); stippen.delete(id); }
+    for (const m of l) { let s = stippen.get(m.id); if (!s) { const e = document.createElement('button'); e.className = 'lid'; e.dataset.do = 'lidzie:' + m.id; e.dataset.naam = m.naam; e.innerHTML = `${avatar(m)}<b>${esc(m.naam)}</b>`; s = new ml.Marker({ element: e }).setLngLat(m.plek.ll).addTo(map); stippen.set(m.id, s); } s.setLngLat(m.plek.ll); s.getElement().classList.toggle('oud', Date.now() - m.plek.t > 600e3); s.getElement().setAttribute('aria-label', `${m.naam}, ${geleden(m.plek.t)}`); } schikLeden();
+  }
+  // wie bij elkaar staat komt als rijtje naast elkaar, anders zie je bij de lunch maar een stip
+  function schikLeden() {
+    const l = [...stippen.values()].map(m => ({ m, p: map.project(m.getLngLat()) })), over = new Set(l);
+    for (const a of l) if (over.has(a)) {
+      const g = l.filter(b => over.has(b) && Math.hypot(a.p.x - b.p.x, a.p.y - b.p.y) < 30), n = g.length, cx = g.reduce((s, b) => s + b.p.x, 0) / n, cy = g.reduce((s, b) => s + b.p.y, 0) / n;
+      g.forEach((b, i) => { over.delete(b); const e = b.m.getElement(), t = e.querySelector('b'), tekst = n === 1 ? e.dataset.naam : i ? '' : n < 4 ? en(g.map(q => q.m.getElement().dataset.naam)) : n + ' samen'; b.m.setOffset(n === 1 ? [0, 0] : [cx - b.p.x + (i - (n - 1) / 2) * 24, cy - b.p.y]); if (t.textContent !== tekst) t.textContent = tekst; t.style.translate = n > 1 && !i ? (n - 1) * 12 + 'px' : ''; });
+    }
+  }
+  function knop() { const b = $('#groepknop'), m = G.sleutel && G.ik; b.innerHTML = m ? avatar(m) : icoon('groep'); b.setAttribute('aria-label', m ? `Groep, je bent ${m.naam}` : 'Groep'); }
+  // waarom je stip er wel of niet staat
+  const deelNu = () => !groep.deelTijd() ? '<b>Je plek gaat nu niet mee</b>, dat gebeurt alleen tussen 8:00 en 19:00.' : !S.gps ? '<b>Nog geen gps</b>, dus je plek gaat nog niet mee. Duurt het lang, zet dan locatie aan.' : !S.binnen ? '<b>Je bent buiten het skigebied</b>, dus je plek gaat nu niet mee.' : !navigator.onLine || G.fout ? '<b>Geen verbinding</b>, je plek gaat mee zodra er weer internet is.' : '<b>De groep ziet nu waar je bent.</b>';
+  function toonGroep(meer) {
+    binnen();
+    tabAan('kaart'); x.tekenRoute(null); S.res = null;
+    if (!G.sleutel) return kring.buiten();
+    const s = G.stand, ik = G.ik, l = (s?.leden || []).filter(m => m.id !== ik.id).sort((a, b) => (b.plek?.t || 0) - (a.plek?.t || 0) || a.naam.localeCompare(b.naam)), met = l.filter(m => m.plek), zonder = l.filter(m => !m.plek), week = S.klas === 'week', per = new Map();
+    for (const d of s?.dagen || []) if (week || d.dag === vandaag()) { const q = per.get(d.lid) || { lid: d.lid, af: 0, daal: 0, m: 0, top: 0 }; q.af += d.af; q.daal += d.daal; q.m += d.m; q.top = Math.max(q.top, d.top); per.set(d.lid, q); }
+    const klas = [...per.values()].sort((a, b) => b.daal - a.daal), wie = id => s.leden.find(m => m.id === id) || { id: 1, naam: '?' };
+    toon(`<h2>${esc(G.groep && !G.groep.vast ? G.groep.naam : 'Groep')}</h2><p class="bij na0">${s ? `Bijgewerkt om ${klok(new Date(s.t))}${G.fout || !navigator.onLine ? ', nu geen verbinding' : ''}` : G.fout ? 'Geen verbinding. Zodra er internet is zie je de groep.' : 'Laden'}</p>
+      ${met.length ? `<div class="groep">${met.map(m => `<button class="rij pijl" data-do="lidzie:${m.id}">${avatar(m)}<span class="m"><b>${esc(m.naam)}</b><small>${esc(waar(m.plek.ll).replace(/^./, c => c.toUpperCase()))}</small></span><span class="r">${geleden(m.plek.t)}</span></button>`).join('')}</div>` : ''}${s && zonder.length ? `<p class="bij na">${met.length ? '' : 'Nog niemand anders deelt een plek. '}${met.length ? `Nu geen plek van ${esc(en(zonder.map(m => m.naam)))}.` : 'Stuur de link rond, dan zie je hier waar iedereen is.'}</p>` : ''}
+      <h3 class="kopje">Wat jij deelt</h3><div class="groep">${schakel('groepdeel:deel', G.deel, 'Mijn plek', { uitleg: 'Elke dag van 8:00 tot 19:00, alleen in het skigebied' })}${schakel('groepdeel:totalen', G.totalen, 'Mijn dagtotalen', { uitleg: 'Afdalingen, hoogtemeters, afstand en topsnelheid' })}</div>
+      ${G.deel ? `<p class="bij na">${deelNu()} ${APP ? 'Met Mijn dag aan loopt dit door als je scherm uit is. Anders alleen met de kaart open.' : 'Dit werkt zolang de kaart in beeld is. De Android-app gaat door met het scherm uit als Mijn dag aanstaat.'}</p>` : ''}
+      <h3 class="kopje">Meeste hoogtemeters</h3>${seg([['klas:dag', 'Vandaag', !week], ['klas:week', 'Hele week', week]])}
+      ${klas.length ? `<div class="groep">${klas.map((q, i) => `<div class="rij stil"><span class="plaats cijfer">${i + 1}</span>${avatar(wie(q.lid))}<span class="m"><b>${esc(wie(q.lid).naam)}</b><small>${q.af} ${q.af === 1 ? 'afdaling' : 'afdalingen'}, ${meters(q.m)}, top ${x.kmu(q.top).replace(' ', ' ')}</small></span><span class="r cijfer"><b>${getal(q.daal)} m</b></span></div>`).join('')}</div>` : `<p class="bij na">${week ? 'Nog niemand deelt dagtotalen.' : 'Vandaag nog niets. Zet Mijn dag aan bij je eerste lift.'}</p>`}
+      <h3 class="kopje">Ik ben ${esc(ik.naam)}</h3><div class="groep pad">${seg([['groepbord:0', 'Ski', !ik.bord], ['groepbord:1', 'Snowboard', !!ik.bord]])}<p class="bij" style="margin:8px 0 0">${ik.bord ? 'Routes gaan zoveel mogelijk om vlakke stukken heen.' : 'Vlakke stukken mogen gewoon in je route.'}</p></div>
+      <div class="kn">${`<button class="k" data-do="nodiguit">${icoon('deel')}Nodig iemand uit</button>`}</div>${kring.onder()}<div class="kn twee"><button class="k" data-do="uitlog">Log uit</button><button class="k stop" data-do="wisik">Wis mijn gegevens</button></div>
+      <p class="bij na">In je account staan je afgevinkte pistes, favorieten, dagtotalen en plannen. Je thuis en je gps-lijnen blijven op je telefoon. Een gedeelde plek is na drie uur weg. <a href="privacy.html" target="_blank" rel="noopener">Wat we bewaren</a></p>`, { id: 'groep' });
+    if (!meer) { if (met.length) pas([...met.map(m => m.plek.ll), ...(S.gps && S.binnen ? [S.gps.ll] : [])], 14.5); groep.ververs(); }
+  }
+  async function toonNamen(code) {
+    let l, g; try { ({ leden: l, groep: g } = await groep.namen(code)); } catch (e) { return melding(e.code === 403 ? 'Die code klopt niet. Kijk nog eens in de groepsapp.' : e.code === 429 ? 'Te vaak geprobeerd. Wacht een uur.' : 'Geen verbinding. Probeer het zo nog eens.', 'Opnieuw', () => vraagCode(code)); }
+    S.inlog = code; tabAan('kaart'); const zelf = g && !g.vast; toon(`<h2>Wie ben je?</h2><p class="bij na0">${zelf ? `Je komt in ${esc(g.naam)}. ` : ''}Tik op je naam. Dat is alles, een wachtwoord is er niet.</p>${zelf ? '<div class="kn"><button class="k hoofd" data-do="groepikniet">Ik sta er nog niet bij</button></div>' : ''}<div class="groep">${l.map(m => `<button class="rij pijl" data-do="${m.google && kring.kan ? 'google:in' : 'groepik:' + m.id}">${avatar(m)}<span class="m"><b>${esc(m.naam)}</b><small>${m.bord ? 'Snowboard' : 'Ski'}${m.google ? ', logt in met Google' : ''}</small></span></button>`).join('')}</div>`, { id: 'groepnamen', vol: true });
+  }
+  async function vraagCode(was = '') { const c = await vraag('Groepscode', 'Die staat in jullie groepsapp.', { invoer: was, ok: 'Verder' }); if (c) toonNamen(c); }
+  async function inloggen(id) {
+    let k; binnen(); try { k = await groep.login(S.inlog, +id); } catch (e) { return melding(e.code === 409 ? 'Deze naam hoort bij een Google-account.' : 'Inloggen lukt nu niet. Probeer het zo nog eens.'); } welkom(k);
+  }
+  // nieuweNaam: net zelf toegevoegd; zeker: we weten al wie het is, via Google
+  function welkom(k, nieuweNaam, zeker) {
+    bewaar('kopienog', { k }); S.nieuweNaam = !!nieuweNaam; R.bord = !!G.ik.bord; bewaar('route', R); knop(); tabAan('kaart');
+    toon(`<div class="over"><span class="av groot" style="--k:${LIDKLEUR[((G.ik.nr || G.ik.id) - 1) % 8]}">${esc(eerste(G.ik.naam))}</span><h2>Hoi ${esc(G.ik.naam)}</h2></div><div class="groep rust">Wil je dat de groep ziet waar je bent? Je plek gaat elke dag van 8:00 tot 19:00 mee, alleen in het skigebied. Ook je dagtotalen staan dan in het lijstje. Je zet het altijd weer uit bij Groep.</div><div class="kn"><button class="k hoofd" data-do="deelalles:1">Deel alles met de groep</button><button class="k" data-do="deelalles:0">Nu niet</button>${zeker || S.netGemaakt ? '' : '<button class="k los" data-do="nietik">Ik ben iemand anders</button>'}</div>`, { id: 'groepwelkom' });
+  }
+  // pas na je keuze gaan je gegevens en die uit je account bij elkaar; tikte je op de verkeerde naam, dan is er niets gemengd
+  function binnen() {
+    const w = haal('kopienog', null); if (!w || !G.sleutel) return; bewaar('kopienog', null); groep.voegIn(w.k); S.gereden = new Set(haal('gereden', [])); S.fav = haal('favoriet', []); x.herstelFav(); groep.herdeel(); stuurTempo(); groep.stuurKopie(); groep.ververs();
+  }
+  function toonLid(id) {
+    const m = G.stand?.leden.find(q => q.id === +id); if (!m?.plek) return; tabAan('kaart'); S.punt = m.plek.ll; S.puntNaam = 'Bij ' + m.naam; merk([]); map.easeTo({ center: m.plek.ll, zoom: Math.max(14.5, map.getZoom()), duration: 700, offset: x.midden() }); const oud = Date.now() - m.plek.t > 600e3;
+    toon(`${kop(avatar(m), esc(m.naam), esc(waar(m.plek.ll).replace(/^./, c => c.toUpperCase())))}<div class="acties">${knopA('naar:x', 'route', 'Route', { hoofd: true, lang: 'Route hierheen' })}${knopA('groep', 'groep', 'Iedereen')}</div><div class="maten">${x.maat('Gezien', geleden(m.plek.t))}${x.maat('Snelheid', m.plek.v > 1 && !oud ? x.kmu(m.plek.v) : 'Staat stil')}${x.maat('Nauwkeurig', m.plek.acc ? meters(m.plek.acc) : 'Onbekend')}</div>${oud ? tip('Deze plek is al even oud. Misschien is de kaart daar dicht of is er geen bereik.', 'kalm', 'klok') : ''}`, { id: 'lid' + m.id }); S.laatste = () => toonLid(id);
+  }
+  const stuurTempo = () => { const e = eigen(); if (e && G.sleutel) groep.zetIk({ tempo: e.tempo, ...(e.wacht ? { wacht: e.wacht } : {}) }); };
+  let stuurT = 0; const opDag = (d, som) => { groep.totaal(d, som); if (Date.now() - stuurT > 60000) { stuurT = Date.now(); stuurTempo(); } };
+
+  const kring = maakGroepen(x, { avatar, toonGroep, welkom, binnen, knop });
+  map.on('moveend', () => { if (stippen.size > 1) schikLeden(); }); knop(); G.naar.push(() => { tekenLeden(); knop(); const b = x.bladOp(); if (b === 'groep') toonGroep(true); else if (b === 'plannen') toonPlannen(); else if (b === 'plan' && P && !P.los) { const n = planVan(P.id); if (!n) { melding('Dit plan is gewist.'); toonPlannen(); } else if (!P.mijn || JSON.stringify(n.mee) !== JSON.stringify(P.mee)) { P = n; toonPlan(false); } } });
+  // alleen in beeld: elke 45 seconden zolang er gedeeld wordt of je naar de groep kijkt, anders elke 5 minuten
+  let vers = 0; const ververs = () => { if (document.hidden) return; if (x.bladOp() !== 'groepwelkom') binnen(); tekenLeden(); if (Date.now() - vers < (groep.deelTijd() || /^(groep|plan)/.test(x.bladOp() || '') ? 40000 : 295000)) return; vers = Date.now(); groep.ververs(); };
+  setInterval(ververs, 45000); setInterval(() => document.hidden || volgTik(false), 60000); addEventListener('online', () => { vers = 0; ververs(); }); document.addEventListener('visibilitychange', () => { if (Date.now() - vers > 15000) vers = 0; ververs(); if (!document.hidden) volgTik(false); });
+  if (G.sleutel) binnen(); tekenLeden(); ververs(); if (L) setTimeout(() => volgTik(true), 1500);
+
+  const DOE = {
+    rt: k => { S.rt = k; k === 'plan' ? toonPlannen() : x.toonRoute(); }, tempo: k => { R.tempo = k; bewaar('route', R); sp = null; x.bladOp() === 'plan' ? toonPlan(false) : x.toonRoute(); },
+    plannieuw: nieuw, plan: id => { P = planVan(id); open = -1; sp = null; los_ = null; if (L?.id === id) rekenLive(); toonPlan(); }, plandag: d => wijzig(p => { p.dag = d; if (!p.startZelf) p.start = beginTijd(d); }), planstart: v => wijzig(p => { p.start = Math.max(420, Math.min(960, p.start + 15 * v)); p.startZelf = true; open = 0; }), planmax: n => wijzig(p => { p.max = +n; }),
+    planpauze: (i, v) => wijzig(p => { const s = p.stops[+i]; s.pauze = Math.max(0, Math.min(240, (s.pauze || 0) + 15 * v)); }), planschuif: (i, v) => wijzig(p => { const a = +i, b = a + +v; if (b < 0 || b >= p.stops.length) return; [p.stops[a], p.stops[b]] = [p.stops[b], p.stops[a]]; open = b; }),
+    planstopweg: i => wijzig(p => { p.stops.splice(+i, 1); open = -1; }), planterug: () => wijzig(p => { p.stops.push({ ...p.stops[0], pauze: 0 }); }), planthuis: () => { S.planNa = true; openZoek('thuis'); }, planzie: i => { const l = los(P.stops[+i])?.ll; if (l) { x.zetHalf(); pas([l.slice(0, 2)], 14.8); } },
+    plangroep: () => { const was = P.groep; if (!was && P.was && P.was !== G.ik.id) { const { was: w, ...p } = P; P = { ...p, id: nieuwId() }; } wijzig(p => { p.groep = !p.groep; }); if (was) groep.uitGroep(P.id); else P.mee = [G.ik.id]; toonPlan(false); }, planmee: async () => { if (S.meeBezig) return; S.meeBezig = true; const id = P.id, ik = P.mee.includes(G.ik.id); try { await groep.mee(id, !ik); if (P?.id === id && x.bladOp() === 'plan') { P = planVan(id) || P; sp = null; toonPlan(false); } } catch (e) { melding(e.code === 404 ? 'Dit plan is net gewist.' : 'Geen verbinding. Probeer het zo nog eens.'); groep.ververs(); } finally { S.meeBezig = false; } },
+    plannaam: async () => { const n = await vraag('Hoe heet dit plan?', '', { invoer: P.naam, ok: 'Bewaar' }); if (n) wijzig(p => { p.naam = n; p.eigenNaam = true; }); }, planweg: async () => { const p = P; if (!await vraag('Dit plan wissen?', p.groep ? 'Het verdwijnt ook bij de groep.' : '', { ok: 'Wis', gevaar: true })) return; if (L?.id === p.id) DOE.volgstop(); groep.planWeg(p.id); toonPlannen(); },
+    plandeel: () => x.deel(`${P.naam}, ${dagNaam(P.dag).toLowerCase()} vanaf ${minNaarTijd(P.start)}\n${BASIS}#plan=${naarLink(P)}`), planbewaar: () => { const { los, ...p } = P; P = { ...p, id: nieuwId(), mijn: true, eigenNaam: true, groep: false, mee: G.ik ? [G.ik.id] : [] }; groep.planOp(P); melding('Bewaard bij je plannen.'); toonPlan(false); }, plankopie: () => DOE.planbewaar(),
+    volg: () => { if (L) { P = planVan(L.id); los_ = null; rekenLive(); toonPlan(); } }, volgstart: () => { const p = P; L = { id: p.id, dag: vandaag(), i: 1, bij: null }; bewaar('loop', L); if (!S.gps) x.startGps(true); los_ = null; rekenLive(); toonPlan(); }, volgstop: () => { L = null; live = null; bewaar('loop', null); chip(); if (x.bladOp() === 'plan') toonPlan(false); }, volgverder: () => { const p = planVan(L.id); if (L.i >= p.stops.length - 1) return DOE.volgstop(); L.i++; L.bij = null; bewaar('loop', L); los_ = null; rekenLive(); toonPlan(); },
+    groep: () => toonGroep(), groepcode: () => vraagCode(), groepik: inloggen, nietik: async () => { const c = S.inlog || G.code; try { await groep.loguit(!!S.nieuweNaam && !G.groep?.vast); } catch { return melding('Geen verbinding. Probeer het zo nog eens.'); } S.nieuweNaam = false; toonNamen(c); }, deelalles: async v => { binnen(); if (v === '1') { await groep.zetDeel('deel', true); await groep.zetDeel('totalen', true); if (!S.gps) x.startGps(true); else groep.plek(S.gps, S.binnen, true); const som = haal('dagsom', {}); for (const d of Object.keys(som)) groep.totaal(d, som[d]); setTimeout(() => groep.ververs(), 1200); } if (S.netGemaakt) { S.netGemaakt = false; return kring.nodig(); } toonGroep(); },
+    groepdeel: k => { const aan = !G[k]; groep.zetDeel(k, aan); if (aan && k === 'deel') { if (!S.gps) x.startGps(true); else groep.plek(S.gps, S.binnen, true); } if (aan && k === 'totalen') { const som = haal('dagsom', {}); for (const d of Object.keys(som)) groep.totaal(d, som[d]); } setTimeout(() => groep.ververs(), 900); }, groepbord: v => { groep.zetIk({ bord: v === '1' }); G.ik.bord = +v; R.bord = v === '1'; bewaar('route', R); toonGroep(true); }, klas: k => { S.klas = k; toonGroep(true); }, lidzie: toonLid,
+    ...kring.DOE, uitlog: async () => { if (await vraag('Uitloggen?', `Je plannen, favorieten en afgevinkte pistes blijven op deze telefoon staan.${G.groep?.baas && !G.groep.google ? ' De groep beheren kan daarna niet meer.' : ''}`, { ok: 'Log uit' })) { await groep.loguit(false); toonGroep(); } }, wisik: async () => { if (!await vraag('Alles van jou wissen?', `Je plek, dagtotalen, plannen en kopie verdwijnen van de server.${G.groep && !G.groep.vast ? ' Je naam gaat ook uit de groep.' : ''} Wat op deze telefoon staat blijft.`, { ok: 'Wis', gevaar: true })) return; try { await groep.loguit(true); toonGroep(); } catch { melding('Geen verbinding. Er is nog niets gewist.'); } },
+  };
+  // een link met een plan of een groepscode
+  function openLink(h) {
+    const a = kring.antwoord(h); if (a) { kring.terug(a); return true; }
+    let m = /^#groep=([A-Za-z0-9-]{4,20})$/.exec(h); if (m) { const c = m[1].toUpperCase().replace(/[^A-Z0-9]/g, ''), er = groep.anders().find(q => q.code === c); if (G.sleutel && (!G.code || G.code === c)) toonGroep(); else if (er) kring.DOE.groepwissel(er.ik.id); else toonNamen(c); return true; }
+    m = /^#plan=([\w-]+)$/.exec(h); if (!m) return false; const p = uitLink(m[1]); if (!p) { melding('Deze link met een plan klopt niet.'); return true; } P = { ...p, id: nieuwId(), los: true, mee: [] }; open = -1; sp = null; los_ = null; toonPlan(); return true;
+  }
+  return { DOE, tempoVoor, tempoSeg, tempoTekst, kiesSeg, stopErbij, toonPlan, toonPlannen, openLink, opDag, deeltTotalen: () => !!G.sleutel && G.totalen, opGps: () => { if (!(APP && window.PistekaartApp.spoorAan())) groep.plek(S.gps, S.binnen); volgTik(false); } };
+}
