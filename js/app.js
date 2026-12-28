@@ -383,27 +383,48 @@ async function uitOpslag() {
   for (const [n, p] of Object.entries(PAKKEN)) { const r = await c.match(p.u); if (r) zetPak(n, p.u, await r.blob()); else { zetPak(n, p.u); alles = false; } }
   return alles;
 }
+async function haalPak(p, zeg) {
+  // no-store en een eigen adres: anders mengt de browser dit met de losse stukjes die de kaart al ophaalde
+  const r = await fetch(p.u + '&heel=1', { cache: 'no-store' }); if (r.status !== 200) throw new Error('antwoord ' + r.status);
+  const lezer = r.body.getReader(), stuk = []; let len = 0;
+  for (;;) {
+    let t; const stil = new Promise((_, nee) => { t = setTimeout(() => { nee(new Error('verbinding viel stil')); lezer.cancel().catch(() => {}); }, 25000); });
+    const { done, value } = await Promise.race([lezer.read(), stil]).finally(() => clearTimeout(t)); if (done) break;
+    stuk.push(value); len += value.length; zeg(len);
+  }
+  if (len !== p.b) throw new Error(`onvolledig: ${len} van ${p.b}`);
+  const b = new Blob(stuk), som = crypto.subtle && [...new Uint8Array(await crypto.subtle.digest('SHA-256', await b.arrayBuffer()))].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 10);
+  if (som && !p.u.endsWith('v=' + som)) throw new Error('beschadigd');
+  return b;
+}
 async function slaOp() {
   const c = await caches.open(OPSLAG), tot = Object.values(PAKKEN).reduce((a, p) => a + p.b, 0); let klaar = 0; const chip = $('#laadchip');
   const zeg = x => { S.laad = Math.min(99, Math.round(x / tot * 100)); chip.hidden = false; $('span', chip).textContent = `Opslaan ${S.laad}%`; chip.style.backgroundImage = `linear-gradient(90deg, #ffb800 ${S.laad}%, transparent 0)`; };
   zeg(0);
   for (const [n, p] of Object.entries(PAKKEN)) {
     if (!(await c.match(p.u))) {
-      const r = await fetch(p.u); if (!r.ok) throw new Error('antwoord ' + r.status);
-      const lezer = r.body.getReader(), stuk = []; let len = 0;
-      for (;;) { const { done, value } = await lezer.read(); if (done) break; stuk.push(value); len += value.length; zeg(klaar + len); }
-      if (len !== p.b) throw new Error('onvolledig');
-      const b = new Blob(stuk); await c.put(p.u, new Response(b, { headers: { 'content-type': 'application/octet-stream', 'content-length': String(len) } })); zetPak(n, p.u, b);
+      const b = await haalPak(p, l => zeg(klaar + l));
+      await c.put(p.u, new Response(b, { headers: { 'content-type': 'application/octet-stream', 'content-length': String(p.b) } })); zetPak(n, p.u, b);
     }
     klaar += p.b; zeg(klaar);
   }
   for (const q of await c.keys()) if (!Object.values(PAKKEN).some(p => new URL(p.u, location.href).href === q.url)) await c.delete(q);
 }
+let bezig = false, poging = 0;
 async function offline() {
-  let sw = false;
-  if ('serviceWorker' in navigator) { try { await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready; sw = true; } catch (e) { console.warn('sw', e); } }
-  if (!('caches' in window)) return;
-  try { const was = await uitOpslag(); if (!was) await slaOp(); S.offline = sw; $('#laadchip').hidden = true; if (sw && !was) melding('Klaar. De kaart werkt nu ook zonder internet.', null, null, 7000); if (bladOp === 'over') toonOver(); navigator.storage?.persist?.(); } catch (e) { console.warn('opslaan', e); $('#laadchip').hidden = false; $('#laadchip span').textContent = 'Nog niet offline'; setTimeout(() => { if (navigator.onLine) offline(); }, 30000); }
+  if (bezig || S.offline) return; bezig = true;
+  try {
+    let sw = false;
+    if ('serviceWorker' in navigator) { try { await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready; sw = true; } catch (e) { console.warn('sw', e); } }
+    if (!('caches' in window)) return;
+    const was = await uitOpslag(); if (!was) await slaOp();
+    S.offline = sw; $('#laadchip').hidden = true; poging = 0; navigator.storage?.persist?.();
+    if (sw && !was) melding('Klaar. De kaart werkt nu ook zonder internet.', null, null, 7000);
+    if (bladOp === 'over') toonOver();
+  } catch (e) {
+    console.warn('opslaan', e); $('#laadchip').hidden = false; $('#laadchip span').textContent = 'Nog niet offline'; $('#laadchip').style.backgroundImage = '';
+    setTimeout(() => { if (navigator.onLine) offline(); }, Math.min(60000, 2000 * 2 ** poging++));
+  } finally { bezig = false; }
 }
 
 // ---------- knoppen
