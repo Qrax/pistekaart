@@ -1,0 +1,64 @@
+// Alle iconen als lijntekening op 24 x 24; gebruikt in de knoppen en op de kaart.
+const P = {
+  zoek: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
+  sluit: '<path d="M6 6l12 12M18 6L6 18"/>',
+  terug: '<path d="M14.5 5.5L8 12l6.5 6.5"/>',
+  gps: '<path d="M20.5 3.5L3.5 10.6l7.3 2.6 2.6 7.3z"/>',
+  berg: '<path d="M2.5 19L9 7.5l4 6.5 2.4-3.6L21.5 19z"/><path d="M7 11l2 1.6 2-1.6"/>',
+  lagen: '<path d="M4 7h16M7 12h10M10 17h4"/>',
+  kaart: '<path d="M3.5 6l5.5-2 6 2 5.5-2v14l-5.5 2-6-2-5.5 2zM9 4v14M15 6v14"/>',
+  route: '<circle cx="6" cy="18" r="2.4"/><circle cx="18" cy="6" r="2.4"/><path d="M8.4 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.6"/>',
+  open: '<path d="M4 6.5l1.6 1.6L8.6 5M4 12.5l1.6 1.6 3-3.1M4 18.5l1.6 1.6 3-3.1M12 6.5h8.5M12 12.5h8.5M12 18.5h8.5"/>',
+  eten: '<path d="M7 3v5.2a2.5 2.5 0 0 0 5 0V3M9.5 3v18M17.5 21V3c-2.2 1-3.2 4.2-3.2 8.2h3.2"/>',
+  sneeuw: '<path d="M12 2.5v19M3.8 7.2l16.4 9.6M20.2 7.2L3.8 16.8M9.5 4l2.5 2.4L14.5 4M9.5 20l2.5-2.4 2.5 2.4M3.6 10.6l3.3-1L6 6.2M20.4 13.4l-3.3 1 .9 3.4M20.4 10.6l-3.3-1 .9-3.4M3.6 13.4l3.3 1-.9 3.4"/>',
+  gondel: '<path d="M3 5.2l18-2.6M12 4v4.2"/><rect x="4.5" y="8.2" width="15" height="11.8" rx="3"/><path d="M4.5 14h15M12 8.2V20"/>',
+  kabelbaan: '<path d="M3 5.2l18-2.6M12 4v4.2"/><rect x="3" y="8.2" width="18" height="11.8" rx="2"/><path d="M3 14h18M9 8.2V20M15 8.2V20"/>',
+  stoeltjeslift: '<path d="M3 5.2l18-2.6M12 4v7"/><path d="M5 11v6h14v-6M5 11h14M8 17v4M16 17v4"/>',
+  sleeplift: '<path d="M3 5.2l18-2.6M10.5 4.2l3.4 13.4M7 19.6h13"/>',
+  touwlift: '<path d="M3 15l18-7M8 13v7M16 10v7"/>',
+  loopband: '<path d="M4.6 16.5L17 8.3a2.6 2.6 0 0 1 2.8 4.3L7.4 20.8a2.6 2.6 0 0 1-2.8-4.3zM6 18.6h.01M18.4 10.4h.01"/>',
+  hulp: '<path d="M9 3.5h6V9h5.5v6H15v5.5H9V15H3.5V9H9z"/>',
+  wc: '<circle cx="8" cy="4.6" r="1.8"/><path d="M8 8v7M5.4 9h5.2M6.4 15v6M9.6 15v6M12.8 3v18"/><circle cx="17.4" cy="4.6" r="1.8"/><path d="M17.4 8l-2.6 7.5h5.2zM16.2 15.5V21M18.6 15.5V21"/>',
+  bus: '<rect x="4" y="3.5" width="16" height="14.5" rx="2.5"/><path d="M4 12h16M7 18v2.5M17 18v2.5M7.5 15h.01M16.5 15h.01"/>',
+  winkel: '<path d="M5 8h14l-1 12.5H6zM8.5 8a3.5 3.5 0 0 1 7 0"/>',
+  ski: '<path d="M4 20L16.5 3.5M9 20.5L20.5 6M7.4 12.4l4 3"/>',
+  uitzicht: '<path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
+  top: '<path d="M12 5l8 14H4z"/>', col: '<path d="M3 8c4 0 5 7 9 7s5-7 9-7"/>', plaats: '<circle cx="12" cy="12" r="4"/>',
+  punt: '<path d="M12 21.5S5 14.6 5 9.6a7 7 0 0 1 14 0c0 5-7 11.9-7 11.9z"/><circle cx="12" cy="9.6" r="2.4"/>',
+  deel: '<path d="M12 3v12M7.5 7.5L12 3l4.5 4.5M5 13v6.5h14V13"/>',
+  tel: '<path d="M5 4h4l1.6 4.6-2.2 1.6a12 12 0 0 0 5.4 5.4l1.6-2.2L20 15v4a1.6 1.6 0 0 1-1.8 1.6A15.5 15.5 0 0 1 3.4 5.8 1.6 1.6 0 0 1 5 4z"/>',
+  web: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c3 3 3 14 0 17M12 3.5c-3 3-3 14 0 17"/>',
+  klok: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5.4l3.4 2"/>',
+  vink: '<path d="M5 12.6l4.6 4.6L19.5 7"/>', wissel: '<path d="M8 4v15M4.5 15.5L8 19l3.5-3.5M16 20V5M12.5 8.5L16 5l3.5 3.5"/>',
+  lopen: '<circle cx="13" cy="4.3" r="1.8"/><path d="M12.4 8l-1.6 6 3.4 3 .8 4.5M10.8 14l-1.4 3.6-3 3.4M12.4 8l-4 2-1 3.4M12.6 8.6l2 3 3.4 1"/>',
+  camera: '<rect x="3" y="6.5" width="18" height="13" rx="2.5"/><circle cx="12" cy="13" r="3.6"/><path d="M8 6.5l1.4-2.5h5.2L16 6.5"/>',
+  info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.6h.01"/>', huis: '<path d="M4 11l8-7 8 7v9.5h-5.5V15h-5v5.5H4z"/>',
+  offline: '<path d="M12 4v10M8 10.5l4 4 4-4M5 19.5h14"/>', let: '<path d="M12 4l9 16H3zM12 10v4.6M12 17.4h.01"/>', plus: '<path d="M12 5v14M5 12h14"/>', weg: '<path d="M5 7h14M9.5 7V4.5h5V7M7 7l1 13h8l1-13"/>',
+  zon: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M18.7 5.3l-1.8 1.8M7.1 16.9l-1.8 1.8"/>',
+  wolk: '<path d="M7.5 18.5a4.3 4.3 0 0 1-.4-8.6 5.6 5.6 0 0 1 10.8 1.3 3.7 3.7 0 0 1-.4 7.3z"/>',
+  zonwolk: '<path d="M9.5 19.5a3.6 3.6 0 0 1-.3-7.2 4.7 4.7 0 0 1 9 1 3.2 3.2 0 0 1-.3 6.2zM6.2 11.4a3.7 3.7 0 1 1 6.3-3.6M8.8 1.8v1.6M2.6 8h1.6M4.4 3.6l1.1 1.1M14 3.6l-1.1 1.1"/>',
+  vlok: '<path d="M7.5 14a4 4 0 0 1-.4-8 5.3 5.3 0 0 1 10.3 1.2 3.4 3.4 0 0 1-.4 6.8zM8 18h.01M12 17.5h.01M16 18h.01M10 21h.01M14 21h.01"/>',
+  regen: '<path d="M7.5 14a4 4 0 0 1-.4-8 5.3 5.3 0 0 1 10.3 1.2 3.4 3.4 0 0 1-.4 6.8zM8.5 17l-1 3M12.5 17l-1 3M16.5 17l-1 3"/>',
+  mist: '<path d="M4 7h12M7 11h13M4 15h13M8 19h11"/>', wind: '<path d="M3 9h11a2.8 2.8 0 1 0-2.7-3.6M3 13h15a2.8 2.8 0 1 1-2.7 3.6M3 17h7"/>',
+};
+export const icoon = (n, k = '') => `<svg class="ic ${k}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || P.info}</svg>`;
+
+const beeld = (svg, w, h) => new Promise((ok, mis) => { const i = new Image(w, h); i.onload = () => ok(i); i.onerror = mis; i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });
+const ink = '#10233d';
+function speld(naam, bg, fg, rand, vorm, kruis) {
+  const s = 26, r = vorm === 'rond' ? 11.5 : 7;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${s * 3}" height="${s * 3}" viewBox="0 0 ${s} ${s}"><rect x="1.5" y="1.5" width="${s - 3}" height="${s - 3}" rx="${r}" fill="${bg}" stroke="${rand}" stroke-width="1.6"/><g transform="translate(5.2 5.2) scale(.65)" fill="none" stroke="${fg}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">${P[naam]}</g>${kruis ? `<path d="M4 22L22 4" stroke="#fff" stroke-width="4.4"/><path d="M4 22L22 4" stroke="#c3352b" stroke-width="2.4" stroke-linecap="round"/>` : ''}</svg>`;
+}
+export async function kaartBeelden(map) {
+  const zet = async (id, svg, w, h, o = { pixelRatio: 3 }) => { const i = await beeld(svg, w * 3, h * 3); if (!map.hasImage(id)) map.addImage(id, i, o); };
+  const l = [];
+  for (const n of ['gondel', 'kabelbaan', 'stoeltjeslift', 'sleeplift', 'touwlift', 'loopband']) {
+    l.push(zet('l-' + n, speld(n, ink, '#fff', '#fff', 'vak'), 26, 26), zet('l-' + n + '-d', speld(n, '#8b97a8', '#fff', '#fff', 'vak', true), 26, 26));
+  }
+  const stip = { eten: '#a4480c', wc: '#3c5b85', hulp: '#c02032', winkel: '#5a4a86', ski: '#5a4a86', bus: '#2c6b74', uitzicht: '#3c5b85' };
+  for (const [n, k] of Object.entries(stip)) l.push(zet('p-' + n, speld(n, k, '#fff', '#fff', 'rond'), 26, 26));
+  l.push(zet('p-top', `<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 12 12"><path d="M6 2l4.6 8H1.4z" fill="#33415a" stroke="#fff" stroke-width="1.2"/></svg>`, 12, 12));
+  l.push(zet('pijl', `<svg xmlns="http://www.w3.org/2000/svg" width="42" height="42" viewBox="0 0 14 14"><path d="M4.4 2.8L9.4 7l-5 4.2" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>`, 14, 14));
+  l.push(zet('rpijl', `<svg xmlns="http://www.w3.org/2000/svg" width="66" height="66" viewBox="0 0 22 22"><path d="M5 3.4L18.4 11 5 18.6 8 11z" fill="#10233d" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>`, 22, 22));
+  await Promise.all(l);
+}

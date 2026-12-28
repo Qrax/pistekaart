@@ -1,0 +1,138 @@
+import * as ml from '../lib/maplibre-gl.mjs';
+import { KLEUR } from './hulp.js';
+import { kaartBeelden } from './iconen.js';
+
+const { PMTiles, FetchSource } = window.pmtiles;
+
+// Een pmtiles-bestand: uit de opslag als het er helemaal staat, anders stukje voor stukje van het net.
+class Bron {
+  constructor(url, blob) { this.url = url; this.blob = blob; this.net = blob ? null : new FetchSource(url); }
+  getKey() { return this.url; }
+  async getBytes(o, l, sig, etag) { return this.blob ? { data: await this.blob.slice(o, o + l).arrayBuffer() } : this.net.getBytes(o, l, sig, etag); }
+}
+const pakken = {};
+export function zetPak(naam, url, blob) { pakken[naam] = new PMTiles(new Bron(new URL(url, location.href).href, blob)); }
+const LEEG = {};
+ml.addProtocol('pak', async (p, ac) => {
+  const m = p.url.match(/^pak:\/\/(\w+)\/(\d+)\/(\d+)\/(\d+)/), t = await pakken[m[1]].getZxy(+m[2], +m[3], +m[4], ac.signal);
+  if (t) return { data: new Uint8Array(t.data) };
+  if (m[1] === 'basis') return { data: new Uint8Array() };
+  const e = new Error('geen tegel'); e.status = 404; throw e;
+});
+
+// hoogte op een plek, uit de terreintegels
+const hc = new Map();
+export async function hoogte([lon, lat]) {
+  const n = 2 ** 13, fx = (lon + 180) / 360 * n, r = lat * Math.PI / 180, fy = (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n;
+  const x = Math.floor(fx), y = Math.floor(fy), k = x + '/' + y;
+  if (!hc.has(k)) hc.set(k, (async () => {
+    const t = await pakken.terrein.getZxy(13, x, y); if (!t) return null;
+    const b = await createImageBitmap(new Blob([t.data], { type: 'image/webp' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+    const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(b, 0, 0);
+    return g.getImageData(0, 0, 256, 256).data;
+  })().catch(() => null));
+  const d = await hc.get(k); if (!d) return null;
+  const px = Math.min(255, Math.floor((fx - x) * 256)), py = Math.min(255, Math.floor((fy - y) * 256)), i = (py * 256 + px) * 4;
+  return d[i] * 256 + d[i + 1] + d[i + 2] / 256 - 32768;
+}
+
+const fc = f => ({ type: 'FeatureCollection', features: f });
+const lijn = (c, p, id) => ({ type: 'Feature', id, properties: p, geometry: { type: 'LineString', coordinates: c } });
+const punt = (c, p, id) => ({ type: 'Feature', id, properties: p, geometry: { type: 'Point', coordinates: c } });
+const Z = (...s) => ['interpolate', ['exponential', 1.5], ['zoom'], ...s];
+const kleurExpr = ['match', ['get', 'k'], ...Object.entries(KLEUR).filter(([k]) => k !== 'geen').flat(), KLEUR.geen];
+
+export async function maakKaart(el, D, start) {
+  const f = u => new URL(u, location.href).href;
+  const map = new ml.Map({
+    container: el, center: start.c, zoom: start.z, bearing: start.b || 0, pitch: start.p || 0, minZoom: 9.4, maxZoom: 17.4, maxPitch: 74,
+    maxBounds: [[6.15, 45.8], [7.4, 46.62]], attributionControl: false, dragRotate: true, fadeDuration: 120, refreshExpiredTiles: false,
+    style: {
+      version: 8,
+      'font-faces': { 'Kaart 500': [{ url: f('fonts/kaart-500.woff2'), 'unicode-range': ['U+0000-024F', 'U+2000-206F'] }], 'Kaart 750': [{ url: f('fonts/kaart-750.woff2'), 'unicode-range': ['U+0000-024F', 'U+2000-206F'] }] },
+      sources: {
+        relief: { type: 'raster', tiles: ['pak://relief/{z}/{x}/{y}'], tileSize: 512, minzoom: 9, maxzoom: 14, bounds: [6.548, 46.104, 6.987, 46.377] },
+        basis: { type: 'vector', tiles: ['pak://basis/{z}/{x}/{y}'], minzoom: 9, maxzoom: 14, bounds: [6.548, 46.104, 6.987, 46.377] },
+        terrein: { type: 'raster-dem', tiles: ['pak://terrein/{z}/{x}/{y}'], tileSize: 256, minzoom: 8, maxzoom: 13, encoding: 'terrarium', bounds: [6.548, 46.104, 6.987, 46.377] },
+      },
+      layers: [
+        { id: 'grond', type: 'background', paint: { 'background-color': '#e9eff6' } },
+        { id: 'relief', type: 'raster', source: 'relief', paint: { 'raster-fade-duration': 120, 'raster-resampling': 'linear' } },
+        { id: 'water', type: 'fill', source: 'basis', 'source-layer': 'water', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#b9d6ea' } },
+        { id: 'beek', type: 'line', source: 'basis', 'source-layer': 'water', minzoom: 12.5, filter: ['==', ['get', 'k'], 'r'], paint: { 'line-color': '#9cc3de', 'line-width': Z(12, .6, 16, 2.4), 'line-opacity': .8 } },
+        { id: 'pad', type: 'line', source: 'basis', 'source-layer': 'wegen', minzoom: 14, filter: ['==', ['get', 'k'], 0], paint: { 'line-color': '#93a1b4', 'line-width': Z(14, .7, 17, 1.8), 'line-dasharray': [3, 2], 'line-opacity': .75 } },
+        { id: 'weg-rand', type: 'line', source: 'basis', 'source-layer': 'wegen', minzoom: 11, filter: ['all', ['in', ['get', 'k'], ['literal', [1, 2, 3]]], ['!', ['has', 't']]], layout: { 'line-cap': 'round' }, paint: { 'line-color': '#8794a7', 'line-width': Z(11, ['case', ['>', ['get', 'k'], 1], 1.6, .4], 14, ['case', ['>', ['get', 'k'], 1], 4.6, 2.6], 17, ['case', ['>', ['get', 'k'], 1], 15, 10]) } },
+        { id: 'weg', type: 'line', source: 'basis', 'source-layer': 'wegen', minzoom: 11, filter: ['all', ['in', ['get', 'k'], ['literal', [1, 2, 3]]], ['!', ['has', 't']]], layout: { 'line-cap': 'round' }, paint: { 'line-color': ['case', ['>', ['get', 'k'], 1], '#fdf6de', '#ffffff'], 'line-width': Z(11, ['case', ['>', ['get', 'k'], 1], .8, .1], 14, ['case', ['>', ['get', 'k'], 1], 3.2, 1.5], 17, ['case', ['>', ['get', 'k'], 1], 12.5, 8]) } },
+        { id: 'spoor', type: 'line', source: 'basis', 'source-layer': 'wegen', minzoom: 12, filter: ['==', ['get', 'k'], 5], paint: { 'line-color': '#6b7688', 'line-width': 1.4 } },
+        { id: 'huis', type: 'fill', source: 'basis', 'source-layer': 'huis', minzoom: 13, paint: { 'fill-color': '#a98f7c', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 13, .55, 15, .9], 'fill-outline-color': '#836c5b' } },
+        { id: 'grens', type: 'line', source: 'basis', 'source-layer': 'grens', paint: { 'line-color': '#7b3f98', 'line-width': Z(9, 1.4, 15, 3.4), 'line-dasharray': [4, 2, 1, 2], 'line-opacity': .6 } },
+      ],
+    },
+  });
+  map.touchZoomRotate.enableRotation(); map.touchPitch.enable();
+  await new Promise((ok, mis) => { map.once('load', ok); map.once('error', e => console.warn('kaart', e.error?.message)); setTimeout(ok, 9000); });
+  await kaartBeelden(map);
+
+  const src = (id, d, o = {}) => map.addSource(id, { type: 'geojson', data: d, ...o });
+  src('vlakken', fc([])); src('pistes', fc([]), { tolerance: .2 }); src('vlak', fc([])); src('liften', fc([]), { tolerance: .1 }); src('liftpunt', fc([]));
+  src('plekken', fc([])); src('route', fc([])); src('keuze', fc([])); src('punten', fc([])); src('namen', fc([]));
+
+  const L = (l, voor) => map.addLayer(l, voor), rond = { 'line-cap': 'round', 'line-join': 'round' };
+  const dicht = ['==', ['get', 's'], 'd'], nietDicht = ['!=', ['get', 's'], 'd'];
+  L({ id: 'vlakken', type: 'fill', source: 'vlakken', paint: { 'fill-color': kleurExpr, 'fill-opacity': ['case', dicht, .06, .17] } });
+  // keuze en route liggen als brede gele band onder de piste, zodat de pistekleur zichtbaar blijft
+  L({ id: 'keuze-rand', type: 'line', source: 'keuze', layout: rond, paint: { 'line-color': '#10233d', 'line-width': Z(10, 8, 13, 14, 17, 30), 'line-opacity': .9 } });
+  L({ id: 'keuze', type: 'line', source: 'keuze', layout: rond, paint: { 'line-color': '#ffd21f', 'line-width': Z(10, 6, 13, 11, 17, 25) } });
+  L({ id: 'route-rand', type: 'line', source: 'route', layout: rond, paint: { 'line-color': '#10233d', 'line-width': Z(10, 8.5, 13, 14, 17, 30) } });
+  L({ id: 'route', type: 'line', source: 'route', layout: rond, paint: { 'line-color': '#ffd21f', 'line-width': Z(10, 6.5, 13, 11, 17, 25) } });
+  L({ id: 'route-loop', type: 'line', source: 'route', filter: ['>=', ['get', 's'], 2], paint: { 'line-color': '#10233d', 'line-width': Z(10, 1.6, 15, 3), 'line-dasharray': [.6, 1.8] } });
+  const breed = Z(9.5, .9, 11, 1.5, 12.5, 2.8, 14, 5, 17, 13);
+  L({ id: 'piste-rand', type: 'line', source: 'pistes', filter: nietDicht, layout: rond, paint: { 'line-color': '#fff', 'line-width': Z(9.5, 1.8, 11, 2.8, 12.5, 4.8, 14, 8, 17, 18), 'line-opacity': .92 } });
+  L({ id: 'piste', type: 'line', source: 'pistes', filter: nietDicht, layout: { ...rond, 'line-sort-key': ['match', ['get', 'k'], 'zwart', 4, 'rood', 3, 'blauw', 2, 'groen', 1, 0] }, paint: { 'line-color': kleurExpr, 'line-width': breed, 'line-opacity': ['case', ['==', ['get', 'k'], 'geen'], .75, 1] } });
+  L({ id: 'piste-dicht-rand', type: 'line', source: 'pistes', filter: dicht, paint: { 'line-color': '#fff', 'line-width': Z(9.5, 1.4, 12.5, 4, 14, 7, 17, 16), 'line-opacity': .8 } });
+  L({ id: 'piste-dicht', type: 'line', source: 'pistes', filter: dicht, paint: { 'line-color': kleurExpr, 'line-width': Z(9.5, .7, 12.5, 2, 14, 3.6, 17, 9), 'line-dasharray': [.9, 1.5], 'line-opacity': .62 } });
+  L({ id: 'piste-deels', type: 'line', source: 'pistes', filter: ['==', ['get', 's'], 'm'], minzoom: 12, paint: { 'line-color': '#fff', 'line-width': Z(12, .8, 14, 1.5, 17, 3), 'line-dasharray': [3, 3] } });
+  L({ id: 'vlak', type: 'line', source: 'vlak', minzoom: 11.5, layout: { 'line-cap': 'butt' }, paint: { 'line-color': '#ff9d00', 'line-width': Z(11.5, 3, 14, 6, 17, 14), 'line-dasharray': [.35, .35] } });
+  L({ id: 'piste-pijl', type: 'symbol', source: 'pistes', minzoom: 13, filter: ['!=', ['get', 'k'], 'geen'], layout: { 'symbol-placement': 'line', 'symbol-spacing': 74, 'icon-image': 'pijl', 'icon-size': Z(13, .42, 15, .7, 17, 1.1), 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
+  L({ id: 'lift-rand', type: 'line', source: 'liften', paint: { 'line-color': '#fff', 'line-width': Z(10, 2, 13, 4.4, 17, 8), 'line-opacity': .85 } });
+  L({ id: 'lift', type: 'line', source: 'liften', filter: nietDicht, paint: { 'line-color': '#10233d', 'line-width': Z(10, .9, 13, 2, 17, 3.6) } });
+  L({ id: 'lift-dicht', type: 'line', source: 'liften', filter: dicht, paint: { 'line-color': '#8b97a8', 'line-width': Z(10, .8, 13, 1.8, 17, 3.2), 'line-dasharray': [2.4, 1.8] } });
+  L({ id: 'route-pijl', type: 'symbol', source: 'route', minzoom: 11, layout: { 'symbol-placement': 'line', 'symbol-spacing': 120, 'icon-image': 'rpijl', 'icon-size': Z(11, .6, 15, .95), 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
+  L({ id: 'raak', type: 'line', source: 'pistes', paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': 26 } });
+  L({ id: 'raak-lift', type: 'line', source: 'liften', paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': 22 } });
+
+  const tekst = (veld, maat, k, o = {}) => ({ 'text-field': veld, 'text-font': [k], 'text-size': maat, 'text-letter-spacing': .01, ...o });
+  const halo = (k, b = 1.7) => ({ 'text-color': k, 'text-halo-color': 'rgba(255,255,255,.94)', 'text-halo-width': b, 'text-halo-blur': .2 });
+  L({ id: 'n-top', type: 'symbol', source: 'plekken', minzoom: 11, filter: ['all', ['==', ['get', 'c'], 'top'], ['>=', ['get', 'h'], ['step', ['zoom'], 2200, 11.8, 1900, 13, 0]]], layout: { ...tekst(['format', ['get', 'n'], {}, '\n', {}, ['concat', ['to-string', ['get', 'h']], ' m'], { 'font-scale': .88 }], Z(11, 10.5, 15, 13), 'Kaart 500', { 'text-anchor': 'top', 'text-offset': [0, .45], 'text-max-width': 8, 'text-optional': true }), 'icon-image': 'p-top', 'icon-size': .9 }, paint: halo('#33415a') });
+  L({ id: 'n-plaats2', type: 'symbol', source: 'plekken', minzoom: 13, filter: ['all', ['==', ['get', 'c'], 'plaats'], ['in', ['get', 's'], ['literal', ['hamlet', 'locality', 'neighbourhood']]]], layout: tekst(['get', 'n'], Z(13, 10.5, 16, 13), 'Kaart 500', { 'text-max-width': 7 }), paint: halo('#51617a', 1.5) });
+  L({ id: 'n-plek', type: 'symbol', source: 'plekken', minzoom: 12.6, filter: ['!', ['in', ['get', 'c'], ['literal', ['top', 'col', 'plaats']]]], layout: { ...tekst(['step', ['zoom'], '', 14.6, ['coalesce', ['get', 'n'], '']], 11.5, 'Kaart 500', { 'text-anchor': 'top', 'text-offset': [0, 1.05], 'text-optional': true, 'text-max-width': 8 }), 'icon-image': ['concat', 'p-', ['get', 'c']], 'icon-size': Z(12.6, .62, 15, .92), 'icon-padding': 1, 'symbol-sort-key': ['match', ['get', 'c'], 'hulp', 0, 'eten', ['case', ['==', ['get', 'piste'], 1], 1, 4], 'wc', 3, 6] }, paint: halo('#5b3a20') });
+  L({ id: 'n-lift', type: 'symbol', source: 'liften', minzoom: 13, layout: { ...tekst(['get', 'n'], Z(13, 11, 16, 14), 'Kaart 750', { 'symbol-placement': 'line-center', 'text-offset': [0, -.95], 'text-max-angle': 30 }) }, paint: { ...halo('#10233d'), 'text-opacity': ['case', dicht, .6, 1] } });
+  L({ id: 'n-piste', type: 'symbol', source: 'namen', minzoom: 12.9, layout: { ...tekst(['get', 'n'], Z(12.9, 11.5, 16, 16), 'Kaart 750', { 'symbol-placement': 'line', 'symbol-spacing': 380, 'text-offset': [0, 1], 'text-max-angle': 38, 'text-padding': 3 }) }, paint: { ...halo(kleurExpr, 2), 'text-opacity': ['case', dicht, .62, 1] } });
+  L({ id: 'n-liftpunt', type: 'symbol', source: 'liftpunt', minzoom: 11.4, layout: { 'icon-image': ['concat', 'l-', ['get', 't'], ['case', dicht, '-d', '']], 'icon-size': Z(11.4, .5, 13, .74, 16, 1.05), 'icon-padding': 0, 'symbol-sort-key': ['match', ['get', 't'], 'gondel', 0, 'kabelbaan', 0, 'stoeltjeslift', 1, 3] } });
+  L({ id: 'n-plaats', type: 'symbol', source: 'plekken', filter: ['all', ['==', ['get', 'c'], 'plaats'], ['in', ['get', 's'], ['literal', ['town', 'village']]]], layout: tekst(['get', 'n'], Z(9.4, 12, 12, 15, 15, 19), 'Kaart 750', { 'text-max-width': 7, 'text-padding': 4 }), paint: halo('#10233d', 2) });
+  L({ id: 'n-punt', type: 'circle', source: 'punten', paint: { 'circle-radius': 9, 'circle-color': ['get', 'k'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 3 } });
+  L({ id: 'n-punt-t', type: 'symbol', source: 'punten', layout: tekst(['get', 'n'], 13, 'Kaart 750', { 'text-offset': [0, 1.3], 'text-anchor': 'top', 'text-optional': true }), paint: halo('#10233d', 2) });
+
+  return map;
+}
+
+export function vul(map, D, stand, F) {
+  const kl = p => p.kleur || 'geen';
+  const st = p => stand.piste(p.id) || '';
+  const toon = p => (F.kleur[kl(p)] !== false) && !(F.alleenOpen && st(p) === 'd');
+  const fw = [], fn = [], fv = [];
+  D.pd.wegen.forEach((w, i) => {
+    const p = D.pd.pistes[w.p]; if (!toon(p)) return;
+    fw.push(lijn(w.c, { p: p.id, k: kl(p), s: st(p) }, i));
+    if (p.naam) fn.push(lijn(w.c, { n: p.naam, k: kl(p), s: st(p) }));
+    if (F.vlak) for (const v of w.v) fv.push(lijn(v, { p: p.id }));
+  });
+  map.getSource('pistes').setData(fc(fw)); map.getSource('namen').setData(fc(fn)); map.getSource('vlak').setData(fc(fv));
+  map.getSource('vlakken').setData(fc(D.pd.vlakken.filter(v => F.kleur[v.k || 'geen'] !== false).map(v => ({ type: 'Feature', properties: { k: v.k || 'geen', s: v.p != null ? stand.piste(v.p) || '' : '' }, geometry: { type: 'Polygon', coordinates: [v.c] } }))));
+  const li = D.liften.filter(l => !(F.alleenOpen && stand.lift(l.id)?.s === 'd') && !(F.geenSleep && (l.soort === 'sleeplift' || l.soort === 'touwlift')));
+  const ls = l => stand.lift(l.id)?.s === 'd' ? 'd' : '';
+  map.getSource('liften').setData(fc(li.map(l => lijn(l.c, { l: l.id, n: l.naam || '', s: ls(l) }, l.id))));
+  map.getSource('liftpunt').setData(fc(li.flatMap(l => { const p = { l: l.id, t: l.soort, s: ls(l) }; return l.beide || l.len > 1500 ? [punt(l.c[0], p), punt(l.c.at(-1), p)] : [punt(l.c[0], p)]; })));
+  map.getSource('plekken').setData(fc(D.plekken.map((q, i) => ({ q, i })).filter(({ q }) => ['top', 'plaats', 'col'].includes(q.c) || F.plek[q.c]).map(({ q, i }) => punt(q.ll, { i, c: q.c, n: q.n || '', h: q.h, s: q.s || '', piste: q.piste || 0 }))));
+}
+export { ml, fc, lijn, punt };

@@ -1,0 +1,18 @@
+export const $ = (s, r = document) => r.querySelector(s);
+export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export const norm = s => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/g, 'oe').replace(/[^a-z0-9]+/g, ' ').trim();
+const nf = new Intl.NumberFormat('nl-NL');
+export const getal = n => nf.format(Math.round(n));
+export const meters = m => m >= 1000 ? (m / 1000).toFixed(m >= 10000 ? 0 : 1).replace('.', ',') + ' km' : getal(m < 100 ? m : Math.round(m / 10) * 10) + ' m';
+export const duur = s => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' u ' + String(m % 60).padStart(2, '0'); };
+const TZ = 'Europe/Paris';
+const deel = (d, o) => new Intl.DateTimeFormat('nl-NL', { timeZone: TZ, ...o }).format(d);
+export const klok = d => deel(d, { hour: '2-digit', minute: '2-digit' });
+export const dag = d => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(d);
+export const datum = d => deel(d, { weekday: 'long', day: 'numeric', month: 'long' });
+export const nuSec = (d = new Date()) => { const [h, m, s] = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(d).split(':').map(Number); return h * 3600 + m * 60 + s; };
+export const minNaarTijd = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(Math.round(m % 60)).padStart(2, '0');
+export const bewaar = (k, v) => { try { localStorage.setItem('pk.' + k, JSON.stringify(v)); } catch { /* vol of geblokkeerd */ } };
+export const haal = (k, d) => { try { const v = localStorage.getItem('pk.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } };
+export const KLEUR = { groen: '#1b8a4b', blauw: '#1565c8', rood: '#d21f2f', zwart: '#15171c', vrij: '#c76a00', geen: '#5d6c84' };
+export const KLEURNAAM = { groen: 'Groen', blauw: 'Blauw', rood: 'Rood', zwart: 'Zwart', vrij: 'Freeride', geen: 'Verbinding' };

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pistekaart Portes du Soleil</title>
+<meta name="description" content="Pistes, liften, stand en eten in Portes du Soleil. Werkt zonder internet.">
+<meta name="theme-color" content="#10233d">
+<meta name="robots" content="noindex">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Pistekaart">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="iconen/icoon-192.png">
+<link rel="apple-touch-icon" href="iconen/icoon-180.png">
+<link rel="preload" href="fonts/sofia-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="lib/maplibre-gl.css">
+<link rel="stylesheet" href="stijl.css">
+</head>
+<body>
+<div id="kaart" role="application" aria-label="Kaart van de pistes"></div>
+
+<header id="boven">
+  <button id="zoekknop" class="zoekbalk" data-do="zoek"><span class="i" data-i="zoek"></span><span>Zoek piste, lift of eten</span></button>
+  <button id="standchip" class="chip" data-do="tab:open"><i class="stip"></i><span>Stand laden</span></button>
+  <button id="laadchip" class="chip laad" data-do="over" hidden><span></span></button>
+</header>
+
+<div id="knoppen">
+  <button class="rk" data-do="filter" aria-label="Filters en lagen"><span class="i" data-i="lagen"></span></button>
+  <button class="rk" id="k3d" data-do="3d" aria-label="Kaart kantelen" aria-pressed="false"><b>3D</b></button>
+  <button class="rk noord" id="knoord" data-do="noord" aria-label="Noorden boven" hidden><svg viewBox="0 0 24 24"><path d="M12 3l4.5 9h-9z" fill="#c3352b"/><path d="M12 21l4.5-9h-9z" fill="#8b97a8"/></svg></button>
+  <button class="rk groot" id="kgps" data-do="gps" aria-label="Mijn plek" aria-pressed="false"><span class="i" data-i="gps"></span></button>
+</div>
+
+<button id="plekbalk" data-do="mijnplek" hidden></button>
+
+<section id="blad" aria-live="polite" hidden>
+  <div class="greep" id="greep"><span></span></div>
+  <button class="dicht" data-do="dicht" aria-label="Sluiten"><span class="i" data-i="sluit"></span></button>
+  <div id="inhoud"></div>
+</section>
+
+<nav id="balk">
+  <button data-do="tab:kaart" class="aan"><span class="i" data-i="kaart"></span>Kaart</button>
+  <button data-do="tab:route"><span class="i" data-i="route"></span>Route</button>
+  <button data-do="tab:open"><span class="i" data-i="open"></span>Open</button>
+  <button data-do="tab:eten"><span class="i" data-i="eten"></span>Eten</button>
+  <button data-do="tab:sneeuw"><span class="i" data-i="sneeuw"></span>Sneeuw</button>
+</nav>
+
+<div id="zoeker" hidden>
+  <div class="zkop"><button data-do="zoekdicht" aria-label="Terug"><span class="i" data-i="terug"></span></button><input id="zoekveld" type="search" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" aria-label="Zoeken"></div>
+  <div id="zoeklijst"></div>
+</div>
+<div id="melding" role="status" hidden></div>
+<div id="begin"><svg viewBox="0 0 120 60" aria-hidden="true"><path d="M4 54L38 12l16 20 12-15 50 37z" fill="#fff"/><path d="M38 12L4 54h30l8-22z" fill="#c9d9ec"/><path d="M66 17l-14 37h26z" fill="#c9d9ec"/><path d="M38 14c4 10 14 12 8 22s6 10 2 18" fill="none" stroke="#1565c8" stroke-width="3"/><path d="M67 20c-2 9 10 12 6 20s6 8 5 14" fill="none" stroke="#d21f2f" stroke-width="3"/></svg><p>Kaart laden</p></div>
+<script src="lib/pmtiles.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
