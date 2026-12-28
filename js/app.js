@@ -133,7 +133,7 @@ function merk(l) { merkjes = l; map.getSource('punten').setData(fc([...S.punten.
 
 async function toonPunt(ll, o = {}) {
   const h = await hoogte(ll), b = net.bijPiste(ll, 150), eigen = S.punten.findIndex(p => afstand(p.ll, ll) < 3);
-  const g = ll[1].toFixed(5) + ', ' + ll[0].toFixed(5); S.punt = ll;
+  const g = ll[1].toFixed(5) + ', ' + ll[0].toFixed(5); S.punt = h ? [ll[0], ll[1], h] : ll;
   merk(o.gps || eigen >= 0 ? [] : [{ ll, n: '', k: '#d21f2f' }]);
   toon(`<div class="kop">${vak(o.gps ? 'gps' : 'punt')}<div><h2>${esc(eigen >= 0 ? S.punten[eigen].naam : o.gps ? 'Hier ben je' : 'Punt op de kaart')}</h2><p>${b ? (b.d < 25 ? 'Op ' : `${meters(b.d)} van `) + esc(pnaam(D.pd.pistes[b.p])) : 'Niet bij een piste'}</p></div></div>
     <div class="maten">${h ? maat('hoogte', getal(h) + ' m') : ''}${o.gps ? maat('nauwkeurig op', meters(S.gps.acc)) : ''}<div style="grid-column:span 2"><b>${g}</b><span>coördinaten</span></div></div>
@@ -161,10 +161,10 @@ function zoek(t) {
   }).filter(Boolean).sort((a, b) => b.s - a.s).slice(0, 40).map(a => a.x);
 }
 function plek(t, id) {
-  if (t === 'p') { const p = D.pd.pistes[id], w = D.pd.wegen[(p.pad || p.w)[0]]; return { ll: w.c[0], naam: pnaam(p), t, id }; }
-  if (t === 'l') { const l = D.liften[id]; return { ll: l.c[0], naam: l.naam || SOORTNAAM[l.soort], t, id }; }
-  if (t === 'lb') { const l = D.liften[id]; return { ll: l.c.at(-1), naam: 'Boven bij ' + (l.naam || SOORTNAAM[l.soort]), t, id }; }
-  const q = D.plekken[id]; return { ll: q.ll, naam: q.n || PLEKNAAM[q.c], t, id };
+  if (t === 'p') { const p = D.pd.pistes[id], w = D.pd.wegen[(p.pad || p.w)[0]]; return { ll: [...w.c[0].slice(0, 2), p.top], naam: pnaam(p), t, id }; }
+  if (t === 'l') { const l = D.liften[id]; return { ll: [...l.c[0].slice(0, 2), l.h0], naam: l.naam || SOORTNAAM[l.soort], t, id }; }
+  if (t === 'lb') { const l = D.liften[id]; return { ll: [...l.c.at(-1).slice(0, 2), l.h1], naam: 'Boven bij ' + (l.naam || SOORTNAAM[l.soort]), t, id }; }
+  const q = D.plekken[id]; return { ll: [...q.ll, q.h], naam: q.n || PLEKNAAM[q.c], t, id };
 }
 const zrij = x => `<button class="rij" data-do="gekozen:${x.t}:${x.id}">${x.t === 'p' ? bord(kleurVan(D.pd.pistes[x.id])) : vak(x.t === 'l' ? D.liften[x.id].soort : ['top', 'col'].includes(x.c) ? 'berg' : x.c === 'plaats' ? 'punt' : x.c)}<span class="m"><b>${esc(x.n)}</b><small>${esc(x.s)}</small></span>${x.t === 'p' && stand.piste(x.id) ? `<span class="r">${st(stand.piste(x.id))}</span>` : x.t === 'l' && stand.lift(x.id)?.s ? `<span class="r">${st(stand.lift(x.id).s)}</span>` : ''}</button>`;
 function zoekLijst() {
@@ -182,36 +182,43 @@ $('#zoekveld').addEventListener('input', zoekLijst);
 function sluitZoek() { $('#zoeker').hidden = true; $('#zoekveld').blur(); }
 
 // ---------- route
-function routeOpties() {
-  const o = { bord: R.bord, max: R.max, geenSleep: R.geenSleep, geenBus: R.geenBus, alleenOpen: false, streng: false };
-  if (stand.vanVandaag) { o.lift = id => stand.lift(id); o.piste = id => stand.piste(id); o.alleenOpen = R.alleenOpen; }
-  return o;
-}
+// 'nu': liften draaien en er is een stand van vandaag. 'dag': reken met wat er op de laatste skidag open was.
+function routeModus() { const n = nuSec(); return stand.vanVandaag && n >= 8.5 * 3600 && n < 17 * 3600 ? 'nu' : stand.draaidag ? 'dag' : 'niets'; }
 function rekenRoute() {
-  S.res = null; const v = R.van?.t === 'gps' ? (S.gps ? { ...R.van, ll: S.gps.ll } : null) : R.van;
+  S.res = null; const v = R.van?.t === 'gps' ? (S.gps ? { ...R.van, ll: S.gps.h ? [...S.gps.ll, S.gps.h] : S.gps.ll } : null) : R.van;
   if (!v || !R.naar) return;
-  const o = routeOpties(), n = nuSec(), overdag = n > 7 * 3600 && n < 18 * 3600;
-  let t0 = overdag && stand.vanVandaag ? n : null, r = net.zoek(v.ll, R.naar.ll, o, t0), let_ = [];
-  if (!r && t0 != null) { const later = net.zoek(v.ll, R.naar.ll, o, null); if (later) { r = later; t0 = null; let_.push(['rood', 'Dit haal je vandaag niet meer met de liften die nu gemeld zijn. Dit is de route voor een dag dat alles draait.']); } }
-  if (!r && o.alleenOpen) { r = net.zoek(v.ll, R.naar.ll, { ...o, alleenOpen: false }, null); t0 = null; if (r) let_.push(['rood', 'Er is geen route met alleen open pistes en liften. In deze route zit iets dat volgens de laatste stand dicht is.']); }
+  const modus = routeModus(), o = { bord: R.bord, max: R.max, geenSleep: R.geenSleep, geenBus: R.geenBus, alleenOpen: modus !== 'niets' && R.alleenOpen, streng: false, eindOnbekend: 16 * 60 };
+  if (modus === 'nu') { o.lift = id => stand.lift(id); o.piste = id => stand.piste(id); } else if (modus === 'dag') { o.lift = id => stand.dagLift(id); o.piste = id => stand.dagPiste(id); }
+  let t0 = modus === 'nu' ? nuSec() : null, r = net.zoek(v.ll, R.naar.ll, o, t0), let_ = [];
+  if (!r && t0 != null) { const later = net.zoek(v.ll, R.naar.ll, o, null); if (later) { r = later; t0 = null; let_.push(['rood', 'Dit haal je vandaag niet meer: er sluit onderweg een lift. Dit is de route voor een dag dat je eerder vertrekt.']); } }
+  if (!r && o.alleenOpen) { r = net.zoek(v.ll, R.naar.ll, { ...o, alleenOpen: false }, null); t0 = null; if (r) let_.push(['rood', `Er is geen route met alleen open pistes en liften. ${dichtIn(r, o)} Kijk op de borden of vraag de pistedienst.`]); }
   if (!r) { S.res = { geen: true }; return; }
-  if (!overdag && stand.vanVandaag) let_.push(['kalm', 'De liften staan nu stil. De tijden hieronder gelden overdag.']);
+  const dagnaam = stand.draaidag && (stand.draaidag === dag(new Date()) ? 'vandaag' : 'op ' + datum(new Date(stand.draaidag + 'T12:00')));
+  if (modus === 'dag') let_.push(stand.vanVandaag ? ['kalm', `De liften staan nu stil. Deze route gebruikt wat ${dagnaam} open was. Kijk morgenochtend nog een keer.`] : ['', `Er is geen stand van vandaag. Deze route gebruikt wat ${dagnaam} open was. Kijk op de borden.`]);
+  if (o.alleenOpen) {
+    const weg = [...new Set(r.stappen.filter(x => (x.s === SOORT.LIFT && !o.lift(x.ref)) || (x.s === SOORT.PISTE && x.m > 150 && !(typeof x.ref === 'number' && o.piste(x.ref)))).map(x => x.s === SOORT.LIFT ? D.liften[x.ref].naam || SOORTNAAM[D.liften[x.ref].soort] : typeof x.ref === 'number' ? pnaam(D.pd.pistes[x.ref]) : 'het pisteveld'))];
+    if (weg.length) let_.push(['kalm', `Niet gemeld of dit open is: ${weg.slice(0, 3).map(esc).join(', ')}${weg.length > 3 ? ` en nog ${weg.length - 3}` : ''}. Let daar op het bord.`]);
+  }
   const te = r.stappen.filter(x => x.s === SOORT.PISTE && typeof x.ref === 'number' && RANG[kleurVan(D.pd.pistes[x.ref])] > R.max);
   if (te.length) let_.push(['', `Zonder ${te.some(x => D.pd.pistes[x.ref].kleur === 'zwart') ? 'zwart' : 'rood'} lukt het niet: ${[...new Set(te.map(x => pnaam(D.pd.pistes[x.ref])))].slice(0, 3).map(esc).join(', ')}.`]);
-  const onb = r.stappen.filter(x => x.s === SOORT.LIFT && stand.vanVandaag && !(stand.lift(x.ref)?.tot != null)).map(x => D.liften[x.ref].naam).filter(Boolean);
+  const onb = r.stappen.filter(x => x.s === SOORT.LIFT && modus === 'nu' && !(stand.lift(x.ref)?.tot != null)).map(x => D.liften[x.ref].naam).filter(Boolean);
   let uiterst = null;
   if (t0 != null && r.liften) uiterst = net.uiterlijk(v.ll, R.naar.ll, o, t0);
   S.res = { ...r, t0, let_, uiterst, onb };
+}
+function dichtIn(r, o) {
+  const l = [...new Set(r.stappen.map(x => x.s === SOORT.LIFT ? ['d', 'w'].includes(o.lift(x.ref)?.s) && `${D.liften[x.ref].naam || SOORTNAAM[D.liften[x.ref].soort]} (dicht)` : x.s === SOORT.PISTE && typeof x.ref === 'number' && ({ d: `${pnaam(D.pd.pistes[x.ref])} (dicht)`, m: `${pnaam(D.pd.pistes[x.ref])} (deels dicht)` })[o.piste(x.ref)]).filter(Boolean))];
+  return l.length ? `Onderweg: ${l.slice(0, 4).map(esc).join(', ')}.` : '';
 }
 const RANG = { groen: 0, blauw: 1, geen: 0, rood: 2, zwart: 3, vrij: 4 };
 function stapRij(x, i, t0) {
   let b, n, s;
   if (x.s === SOORT.PISTE) {
     const p = typeof x.ref === 'number' ? D.pd.pistes[x.ref] : null, v = typeof x.ref === 'string' ? D.pd.vlakken[+x.ref.slice(1)] : null, k = p ? kleurVan(p) : v?.k || 'geen';
-    b = bord(k); n = p ? pnaam(p) : v?.n || 'Over het pisteveld'; const sp = p ? stand.piste(p.id) : null;
+    b = bord(k); n = p ? pnaam(p) : v?.n || 'Over het pisteveld'; const sp = p ? (routeModus() === 'dag' ? stand.dagPiste(p.id) : stand.piste(p.id)) : null;
     s = `${meters(x.m)}${x.daal > 5 ? `, ${getal(x.daal)} m omlaag` : ''}${x.vlak > 80 && R.bord ? ` · <span class="st w">${meters(x.vlak)} vlak</span>` : ''}${sp === 'd' ? ' · ' + st('d') : sp === 'm' ? ' · ' + st('m') : ''}`;
   } else if (x.s === SOORT.LIFT) {
-    const l = D.liften[x.ref], q = stand.lift(x.ref); b = vak(l.soort); n = `${l.naam || SOORTNAAM[l.soort]}`;
+    const l = D.liften[x.ref], q = routeModus() === 'dag' ? stand.dagLift(x.ref) : stand.lift(x.ref); b = vak(l.soort); n = `${l.naam || SOORTNAAM[l.soort]}`;
     const d = l.h1 - l.h0; s = `${SOORTNAAM[l.soort]}${Math.abs(d) > 40 ? `, ${getal(d)} m ${x.omlaag ? 'omlaag' : 'omhoog'}` : ''}${q && q.tot != null ? ` · tot <span class="cijfer">${minNaarTijd(q.tot)}</span>` : ''}${q?.s === 'd' ? ' · ' + st('d') : ''}`;
   } else if (x.s === SOORT.BUS) { b = vak('bus'); n = 'Skibus'; s = 'Rijdt niet altijd: kijk op de borden bij de halte'; } else { b = vak('lopen'); n = 'Lopen'; s = meters(x.m); }
   return `<li><button class="rij" data-do="stap:${i}">${b}<span class="m"><b>${esc(n)}</b><small>${s}</small></span><span class="r"><b class="cijfer">${duur(x.sec)}</b>${t0 != null ? `<span class="tijd">${minNaarTijd((t0 + x.start) / 60)}</span>` : ''}</span></button></li>`;
@@ -220,16 +227,16 @@ function toonRoute(her = true, vlieg = true) {
   tabAan('route'); if (her) rekenRoute();
   const r = S.res, veld = (k, l, p) => `<button class="veld" data-do="kies:${k}"><small>${l}</small>${p ? `<b>${esc(p.naam)}</b>` : `<b class="leeg">${k === 'van' ? 'Kies vertrek' : 'Kies bestemming'}</b>`}</button>`;
   let h = `<h2>Route</h2><div class="vakken" style="margin-top:12px">${veld('van', 'Van', R.van)}${veld('naar', 'Naar', R.naar)}<button class="wissel" data-do="wissel" aria-label="Van en naar omdraaien">${icoon('wissel')}</button></div>
-    <div class="opties"><button class="opt" data-do="opt:bord" aria-pressed="${R.bord}">Snowboard</button>${[[1, 'blauw'], [2, 'rood'], [3, 'zwart']].map(([n, k]) => `<button class="opt" data-do="max:${n}" aria-pressed="${R.max === n}"><i style="--k:${KLEUR[k]}"></i>t/m ${k}</button>`).join('')}<button class="opt" data-do="opt:geenSleep" aria-pressed="${R.geenSleep}">Geen sleeplift</button><button class="opt" data-do="opt:geenBus" aria-pressed="${R.geenBus}">Geen skibus</button>${stand.vanVandaag ? `<button class="opt" data-do="opt:alleenOpen" aria-pressed="${R.alleenOpen}">Alleen wat open is</button>` : ''}</div>`;
+    <div class="opties"><button class="opt" data-do="opt:bord" aria-pressed="${R.bord}">Snowboard</button>${[[1, 'blauw'], [2, 'rood'], [3, 'zwart']].map(([n, k]) => `<button class="opt" data-do="max:${n}" aria-pressed="${R.max === n}"><i style="--k:${KLEUR[k]}"></i>t/m ${k}</button>`).join('')}<button class="opt" data-do="opt:geenSleep" aria-pressed="${R.geenSleep}">Geen sleeplift</button><button class="opt" data-do="opt:geenBus" aria-pressed="${R.geenBus}">Geen skibus</button>${routeModus() !== 'niets' ? `<button class="opt" data-do="opt:alleenOpen" aria-pressed="${R.alleenOpen}">Alleen wat open is</button>` : ''}</div>`;
   if (R.van?.t === 'gps' && !S.gps) h += tip('Wacht op gps. Lukt het niet, kies dan zelf een vertrekpunt.', 'kalm', 'gps');
   else if (r?.geen) h += tip('Geen route gevonden. Misschien ligt een van de punten te ver van een piste of lift.', 'rood');
   else if (r) {
     const tot = r.stappen.reduce((a, x) => a + x.sec, 0) || 1;
     h += `<div class="totaal"><b class="cijfer">${duur(r.sec)}</b><span>${r.t0 != null ? `aankomst rond ${minNaarTijd((r.t0 + r.sec) / 60)} · ` : ''}${r.liften} ${r.liften === 1 ? 'lift' : 'liften'} · ${meters(r.m)} piste</span></div>
       <div class="kleurbalk">${r.stappen.map(x => `<i class="${x.s === SOORT.LIFT ? 'lift' : ''}" style="flex:${(x.sec / tot * 100).toFixed(1)};--k:${x.s === SOORT.PISTE ? KLEUR[typeof x.ref === 'number' ? kleurVan(D.pd.pistes[x.ref]) : 'geen'] : '#c4d0de'}"></i>`).join('')}</div>
-      ${r.uiterst ? tip(`Vertrek uiterlijk rond <b>${minNaarTijd(r.uiterst / 60)}</b>, anders zijn er liften dicht.${r.onb.length ? ` Van ${r.onb.slice(0, 2).map(esc).join(' en ')} staan geen tijden online; daar rekent de kaart met 16:00.` : ''} Neem ruim de tijd.`, '', 'klok') : ''}
+      ${r.uiterst ? tip(`${r.uiterst - r.t0 < 300 ? '<b>Vertrek nu meteen</b>: je haalt de laatste lift maar net.' : `Vertrek uiterlijk rond <b>${minNaarTijd(r.uiterst / 60)}</b>, anders haal je de laatste lift niet.`}${r.onb.length ? ` Van ${r.onb.slice(0, 2).map(esc).join(' en ')} staan geen tijden online; daar rekent de kaart met 16:00.` : ''} Reken zelf ook wat speling.`, r.uiterst - r.t0 < 1200 ? 'rood' : '', 'klok') : ''}
       ${r.let_.map(([k, t]) => tip(t, k, k === 'kalm' ? 'info' : 'let')).join('')}
-      ${!stand.vanVandaag ? tip('Er is geen stand van vandaag, dus de kaart weet niet wat er open is. Kijk op de borden.', '', 'let') : ''}
+      ${routeModus() === 'niets' ? tip('Er is geen stand van vandaag, dus de kaart weet niet wat er open is. Kijk op de borden.', '', 'let') : ''}
       <ol class="stappen">${r.stappen.map((x, i) => stapRij(x, i, r.t0)).join('')}</ol><p class="bij">Tijden zijn een schatting, met een paar minuten wachten per lift.</p>`;
     tekenRoute(r); if (vlieg) setTimeout(() => pas(r.lijn, 15), 30);
   } else h += tip('Kies waar je heen wilt. De kaart zoekt pistes en liften die op elkaar aansluiten.', 'kalm', 'info');
@@ -358,7 +365,8 @@ function draaiIk() { if (!ikM || S.koers == null) return; ikM.setRotation(S.koer
 function naarMij(eerst) { map.easeTo({ center: S.gps.ll, zoom: eerst || map.getZoom() < 13.4 ? 15 : map.getZoom(), duration: 500, padding: { top: 0, left: 0, right: 0, bottom: 0 } }); }
 async function plekbalk() {
   const b = $('#plekbalk'); if (!S.gps) { b.hidden = true; return; }
-  const p = net.bijPiste(S.gps.ll, 60), h = await hoogte(S.gps.ll), q = p && D.pd.pistes[p.p];
+  const g = S.gps, p = net.bijPiste(g.ll, 60), h = await hoogte(g.ll), q = p && D.pd.pistes[p.p];
+  if (h) g.h = h;
   b.innerHTML = `<b>${q ? `<i style="width:13px;height:13px;border-radius:50%;flex:none;background:${KLEUR[kleurVan(q)]}"></i>` : ''}${q ? esc(pnaam(q)) : 'Niet op een piste'}</b><small class="cijfer">${h ? getal(h) + ' m hoog · ' : ''}op ${meters(S.gps.acc)} nauwkeurig</small>`; b.hidden = false;
 }
 
@@ -466,8 +474,8 @@ function opKaart() {
     const px = f => { const c = f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.coordinates; let m = 1e9; for (const s of c) for (let i = 1; i < s.length; i++) { const a = map.project(s[i - 1]), b = map.project(s[i]), dx = b.x - a.x, dy = b.y - a.y, t = Math.max(0, Math.min(1, ((pt.x - a.x) * dx + (pt.y - a.y) * dy) / (dx * dx + dy * dy || 1))); m = Math.min(m, Math.hypot(a.x + t * dx - pt.x, a.y + t * dy - pt.y)); } return m; };
     return l.map(f => ({ f, d: px(f) + (f.properties.k === 'geen' ? 4 : 0) })).sort((a, b) => a.d - b.d)[0].f;
   };
-  map.on('click', e => {
-    if (S.wijs) { const k = S.wijs; S.wijs = null; $('#melding').hidden = true; return zetRoute(k, { t: 'x', ll: e.lngLat.toArray(), naam: 'Punt op de kaart' }); }
+  map.on('click', async e => {
+    if (S.wijs) { const k = S.wijs, ll = e.lngLat.toArray(); S.wijs = null; $('#melding').hidden = true; const h = await hoogte(ll); return zetRoute(k, { t: 'x', ll: h ? [...ll, h] : ll, naam: 'Punt op de kaart' }); }
     const f = kies(e.point);
     if (S.tab === 'route' && S.res && !f) return;
     if (!f) { if (!blad.hidden) DOE.dicht(); return; }

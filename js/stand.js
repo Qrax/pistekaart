@@ -16,8 +16,18 @@ export class Stand {
       for (const id of k.p || []) { if (!this.p.has(id)) this.p.set(id, []); this.p.get(id).push({ naam, s, t: v.t, st }); }
       for (const id of k.l || []) this.l.set(id, { s, van: min(van), tot: min(tot), t: v.t, st, naam });
     }
+    // de laatste dag dat het gebied draaide: wat was er toen open
+    this.dp = new Map(); this.dl = new Map(); const was = new Set(d.d?.k || []);
+    if (was.size) for (const v of Object.values(d.s)) for (const i of v.i) {
+      const k = this.kop[i[0]]; if (!k) continue;
+      for (const id of k.p || []) { if (!this.dp.has(id)) this.dp.set(id, []); this.dp.get(id).push(was.has(i[0])); }
+      for (const id of k.l || []) this.dl.set(id, was.has(i[0]));
+    }
     return true;
   }
+  get draaidag() { return this.dl?.size ? this.data.d.dag : null; }
+  dagPiste(id) { const l = this.dp.get(id); return !l ? null : l.every(Boolean) ? 'o' : l.some(Boolean) ? 'm' : 'd'; }
+  dagLift(id) { const w = this.dl.get(id); if (w == null) return null; const l = this.l.get(id); return { ...l, s: w ? 'o' : 'd' }; }
 
   async ververs() {
     for (const u of STAND) {

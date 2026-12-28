@@ -8,7 +8,7 @@ export const SOORT = { PISTE: 0, LIFT: 1, LOPEN: 2, VLAK: 3, BUS: 4 };
 
 export class Net {
   constructor(net, pd, liften) {
-    this.k = net.k; this.r = net.r; this.pistes = pd.pistes; this.wegen = pd.wegen; this.vlakken = pd.vlakken; this.liften = liften;
+    this.k = net.k; this.h = net.h; this.r = net.r; this.pistes = pd.pistes; this.wegen = pd.wegen; this.vlakken = pd.vlakken; this.liften = liften;
     this.uit = Array.from({ length: net.k.length }, () => []);
     net.r.forEach((e, i) => this.uit[e[0]].push(i));
     // per wegdeel de randen erop, om een gps-punt midden op een piste te kunnen plaatsen
@@ -32,10 +32,13 @@ export class Net {
   }
 
   // instappunten rond een plek: [{k, sec, m, via}]
+  // pt[2] is de hoogte van de plek, als die bekend is: lopen over een helling steiler dan 25% telt niet mee
   rond(pt, straal, alsStart) {
-    let l = this.k.map((q, k) => ({ k, m: afstand(q, pt) })).filter(q => q.m <= straal);
-    if (l.length < 3) l = this.k.map((q, k) => ({ k, m: afstand(q, pt) })).sort((a, b) => a.m - b.m).slice(0, 12);
-    l = l.map(q => ({ k: q.k, m: q.m, sec: q.m < 25 ? q.m : q.m / .75 + 40 }));
+    const hp = pt[2], dh = k => hp == null || !this.h ? 0 : (alsStart ? 1 : -1) * (this.h[k] - hp);
+    const kan = q => q.m < 40 || Math.abs(dh(q.k)) <= Math.max(12, q.m * .25), alles = this.k.map((q, k) => ({ k, m: afstand(q, pt) })).filter(kan);
+    let l = alles.filter(q => q.m <= straal);
+    if (l.length < 3) l = alles.filter(q => q.m < 1200).sort((a, b) => a.m - b.m).slice(0, 12);
+    l = l.map(q => ({ k: q.k, m: q.m, sec: (q.m < 25 ? q.m : q.m / .75 + 40) + Math.max(0, dh(q.k)) * 6 }));
     if (alsStart) {
       const p = this.bijPiste(pt, 70);
       if (p) for (const ri of this.opWeg.get(p.weg) || []) {
@@ -54,11 +57,11 @@ export class Net {
     if (e[2] === SOORT.LIFT) {
       const l = this.liften[e[3]], st = o.lift ? o.lift(l.id) : null;
       const sleep = l.soort === 'sleeplift' || l.soort === 'touwlift';
-      if (st && st.s === 'd' && o.alleenOpen) return null;
+      if (st && (st.s === 'd' || st.s === 'w') && o.alleenOpen) return null;
       let wacht = WACHT;
       if (t != null) {
         const tot = st && st.tot != null ? st.tot : o.eindOnbekend, van = st && st.van != null ? st.van : null;
-        if (tot != null && t + 60 > tot * 60) return null;
+        if (tot != null && t + (o.marge || 60) > tot * 60) return null;
         if (van != null && t < van * 60) wacht += Math.min(van * 60 - t, 7200);
       }
       return { sec: l.min * 60 + wacht, boete: (sleep && o.geenSleep ? 2400 : 0) + (st && st.s === 'd' ? 5400 : 0) };
@@ -68,11 +71,11 @@ export class Net {
     const p = e[2] === SOORT.VLAK ? this.vlakken[e[3]] : this.pistes[this.wegen[e[3]].p];
     const kl = e[2] === SOORT.VLAK ? p.k : p.kleur, pid = e[2] === SOORT.VLAK ? p.p : p.id;
     const s = pid != null && o.piste ? o.piste(pid) : null;
-    if (s === 'd' && o.alleenOpen) return null;
+    if ((s === 'd' || s === 'm') && o.alleenOpen) return null; // deels open: we weten niet welk stuk, dus niet over sturen
     const rang = RANG[kl] ?? 0;
     let boete = 0;
     if (rang > o.max) { if (o.streng) return null; boete += 3600 + e[4] * 4; }
-    if (s === 'd') boete += 5400;
+    if (s === 'd') boete += 5400; else if (s === 'm') boete += 2700;
     const v = TEMPO[kl] || 3.5, vlak = Math.min(e[6], e[4]);
     const sec = (e[4] - vlak) / v + vlak / (o.bord ? 1.3 : 2.4) + e[7] * (o.bord ? 9 : 6);
     if (o.bord) boete += vlak * .9 + e[7] * 15;
@@ -88,7 +91,7 @@ export class Net {
     const start = new Map();
     // te voet direct naar het doel als dat dichtbij is
     const direct = afstand(van, naar);
-    if (direct < 250) { best[n] = direct / .9; tijd[n] = direct / .9; terug[n] = -2; }
+    if (direct < 250 && (van[2] == null || naar[2] == null || Math.abs(van[2] - naar[2]) <= Math.max(12, direct * .25))) { best[n] = direct / .9; tijd[n] = direct / .9; terug[n] = -2; }
     for (const s of S) { const c = s.sec * (s.via ? 1 : 1.3); if (c < best[s.k]) { best[s.k] = c; tijd[s.k] = s.sec; start.set(s.k, s); terug[s.k] = -1; push(c, s.k); } }
     while (h.length) {
       const [c, k] = pop();
@@ -162,11 +165,15 @@ export class Net {
   naam(ref) { return typeof ref === 'number' ? this.pistes[ref]?.naam : typeof ref === 'string' ? this.vlakken[+ref.slice(1)]?.n : null; }
 
   // uiterste vertrektijd (seconden op de dag) om er nog met de liften te komen
+  // Laatste vertrek waarmee je er nog redelijk komt: 10 minuten speling bij elke lift, binnen om 17:00
+  // (daarna gaan de pistes dicht) en geen omweg die veel langer duurt dan de gewone route.
   uiterlijk(van, naar, o, t0) {
-    const r = this.zoek(van, naar, { ...o, eindOnbekend: 960 }, t0);
+    const p = { ...o, eindOnbekend: o.eindOnbekend || 960, marge: 600 }, r = this.zoek(van, naar, { ...p, marge: 60 }, t0);
     if (!r || !r.liften) return null;
-    let a = t0, b = 18.5 * 3600;
-    while (b - a > 120) { const m = (a + b) / 2; this.zoek(van, naar, { ...o, eindOnbekend: 960 }, m) ? a = m : b = m; }
+    const lukt = m => { const q = this.zoek(van, naar, p, m); return !!q && m + q.sec <= 17 * 3600 && q.sec <= r.sec * 1.5 + 600; };
+    if (!lukt(t0)) return t0;
+    let a = t0, b = 17 * 3600;
+    while (b - a > 120) { const m = (a + b) / 2; lukt(m) ? a = m : b = m; }
     return Math.floor(a / 300) * 300;
   }
 }

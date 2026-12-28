@@ -91,3 +91,5 @@ details { border-bottom: 1px solid var(--lijn); } summary { list-style: none; di
 }
 @media (max-height: 430px) and (max-width: 819px) { .zoekbalk { flex: 0 1 300px; } .rk { width: 42px; height: 42px; } .rk.groot { width: 46px; height: 46px; } #blad { max-height: 70dvh; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+.tip a { color: inherit; font-weight: 700; }
