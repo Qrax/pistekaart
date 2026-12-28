@@ -67,7 +67,7 @@ export class Net {
       return { sec: l.min * 60 + wacht, boete: (sleep && o.geenSleep ? 2400 : 0) + (st && st.s === 'd' ? 5400 : 0) };
     }
     if (e[2] === SOORT.LOPEN) return { sec: e[4] / .9 + e[7] * 8 + (e[4] > 60 ? 45 : 0), boete: e[4] > 80 ? e[4] : 0 };
-    if (e[2] === SOORT.BUS) return { sec: 900 + e[4] / 7, boete: o.geenBus ? 9000 : 1200 };
+    if (e[2] === SOORT.BUS) return o.geenBus ? null : { sec: 900 + e[4] / 7, boete: 1200 };
     const p = e[2] === SOORT.VLAK ? this.vlakken[e[3]] : this.pistes[this.wegen[e[3]].p];
     const kl = e[2] === SOORT.VLAK ? p.k : p.kleur, pid = e[2] === SOORT.VLAK ? p.p : p.id;
     const s = pid != null && o.piste ? o.piste(pid) : null;

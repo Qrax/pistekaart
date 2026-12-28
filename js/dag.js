@@ -1,0 +1,105 @@
+// Mijn dag: maakt van losse gps-punten afdalingen en liften. Zonder scherm of kaart, dus te testen in node.
+import { afstand } from './route.js';
+
+const MAXFOUT = 40, DREMPEL = 30, CEL = .003;
+
+// regel uit het logboek van de app: seconden,lengte,breedte,nauwkeurigheid,snelheid,hoogte
+export const leesPunten = t => (t || '').split('\n').map(r => r.split(',').map(Number)).filter(r => r.length >= 6 && r.every(Number.isFinite));
+
+export function schoon(p) {
+  const uit = [];
+  for (const q of [...p].sort((a, b) => a[0] - b[0])) {
+    if (q[3] > MAXFOUT) continue; const v = uit.at(-1);
+    if (v) { const dt = q[0] - v[0]; if (dt < 1) continue; if (afstand([v[1], v[2]], [q[1], q[2]]) / dt > 45) continue; }
+    uit.push(q);
+  }
+  return uit;
+}
+
+// lijnstukken van pistes en liften in een raster, zodat zoeken bij duizenden punten snel blijft
+export class Zoeker {
+  constructor(lijnen) { // [{id, c}]
+    this.r = new Map();
+    for (const { id, c } of lijnen) for (let i = 1, s = 0; i < c.length; i++) {
+      const a = c[i - 1], b = c[i], l = afstand(a, b), st = { id, a, b, s, l }; s += l;
+      for (let x = Math.floor(Math.min(a[0], b[0]) / CEL); x <= Math.floor(Math.max(a[0], b[0]) / CEL); x++) for (let y = Math.floor(Math.min(a[1], b[1]) / CEL); y <= Math.floor(Math.max(a[1], b[1]) / CEL); y++) { const k = x + ':' + y; if (!this.r.has(k)) this.r.set(k, []); this.r.get(k).push(st); }
+    }
+  }
+  bij(p, max) { // per id de kleinste afstand: Map id -> {d, s}
+    const uit = new Map(), x = Math.floor(p[0] / CEL), y = Math.floor(p[1] / CEL), gehad = new Set();
+    for (let i = x - 1; i <= x + 1; i++) for (let j = y - 1; j <= y + 1; j++) for (const q of this.r.get(i + ':' + j) || []) {
+      if (gehad.has(q)) continue; gehad.add(q);
+      const kx = 77200, ky = 111200, dx = (q.b[0] - q.a[0]) * kx, dy = (q.b[1] - q.a[1]) * ky, ex = (p[0] - q.a[0]) * kx, ey = (p[1] - q.a[1]) * ky, l = dx * dx + dy * dy;
+      const t = l ? Math.max(0, Math.min(1, (ex * dx + ey * dy) / l)) : 0, d = Math.hypot(ex - t * dx, ey - t * dy);
+      if (d <= max && (!uit.has(q.id) || d < uit.get(q.id).d)) uit.set(q.id, { d, s: q.s + t * q.l });
+    }
+    return uit;
+  }
+}
+
+// heen- en weerpunten in de hoogte: elk stuk omhoog of omlaag van minstens DREMPEL meter
+function stukken(h) {
+  const k = [0]; let richting = 0, uiterst = 0;
+  for (let i = 1; i < h.length; i++) {
+    if (richting >= 0 && h[i] > h[uiterst]) { uiterst = i; if (!richting && h[i] - h[k[0]] > DREMPEL) richting = 1; } else if (richting <= 0 && h[i] < h[uiterst]) { uiterst = i; if (!richting && h[k[0]] - h[i] > DREMPEL) richting = -1; }
+    if (!richting) { if (h[i] - Math.min(...h.slice(k[0], i + 1)) > DREMPEL) richting = 1; else if (Math.max(...h.slice(k[0], i + 1)) - h[i] > DREMPEL) richting = -1; if (richting) uiterst = i; continue; }
+    if (richting > 0 ? h[uiterst] - h[i] > DREMPEL : h[i] - h[uiterst] > DREMPEL) { k.push(uiterst); richting = -richting; uiterst = i; }
+  }
+  k.push(h.length - 1);
+  return k.slice(1).map((b, i) => [k[i], b]).filter(([a, b]) => b > a && Math.abs(h[b] - h[a]) >= DREMPEL * .8);
+}
+
+// p: schone punten, h: hoogte per punt, D: {pd, liften}
+export function verwerk(p, h, D, zp = new Zoeker(D.pd.wegen.map(w => ({ id: w.p, c: w.c }))), zl = new Zoeker(D.liften.map(l => ({ id: l.id, c: l.c })))) {
+  const n = p.length, leeg = { delen: [], afdalingen: 0, liften: 0, daal: 0, m: 0, top: 0, sec: 0, pistes: [], van: p[0]?.[0], tot: p.at(-1)?.[0] };
+  if (n < 5) return leeg;
+  // hoogte glad maken over een kwart minuut
+  const g = h.map((_, i) => { let s = 0, c = 0; for (let j = i; j >= 0 && p[i][0] - p[j][0] <= 8; j--) if (h[j] != null) { s += h[j]; c++; } for (let j = i + 1; j < n && p[j][0] - p[i][0] <= 8; j++) if (h[j] != null) { s += h[j]; c++; } return c ? s / c : NaN; });
+  for (let i = 0; i < n; i++) if (Number.isNaN(g[i])) g[i] = i ? g[i - 1] : g.find(x => !Number.isNaN(x)) ?? 0;
+  const d = p.map((q, i) => i ? afstand([p[i - 1][1], p[i - 1][2]], [q[1], q[2]]) : 0);
+  const v = p.map((q, i) => q[4] > 0 ? q[4] : i ? d[i] / (q[0] - p[i - 1][0]) : 0);
+  // topsnelheid moet drie metingen achter elkaar gehaald zijn, een losse uitschieter telt niet
+  const vast = i => Math.min(v[i], v[i - 1] ?? 0, v[i + 1] ?? 0);
+  // 1. liftritten: een aaneengesloten stuk vlak langs de kabel, in een richting, over bijna de hele lengte
+  const ritten = [], open = new Map(), klaar = (id, x) => {
+    open.delete(id); const l = D.liften[id], ver = Math.abs(x.s1 - x.s0) / Math.max(1, l.len), neer = x.s1 < x.s0, dt = p[x.b][0] - p[x.a][0], tempo = dt / Math.max(30, l.min * 60);
+    if (ver < .75 || x.d / x.n > 18 || (neer && !l.beide) || tempo < .55) return; // te snel voor de lift: dan was het de piste eronder
+    ritten.push({ id, a: x.a, b: x.b, neer, d: x.d / x.n });
+  };
+  for (let i = 0; i < n; i++) {
+    const hier = zl.bij([p[i][1], p[i][2]], 32);
+    for (const [id, q] of hier) {
+      const x = open.get(id); if (!x) { open.set(id, { a: i, b: i, s0: q.s, s1: q.s, n: 1, d: q.d, r: 0, mis: 0 }); continue; }
+      const stap = q.s - x.s1; if (!x.r && Math.abs(q.s - x.s0) > 60) x.r = Math.sign(q.s - x.s0);
+      if (x.r && stap * x.r < -60) { klaar(id, x); open.set(id, { a: i, b: i, s0: q.s, s1: q.s, n: 1, d: q.d, r: 0, mis: 0 }); continue; }
+      if (!x.r && Math.abs(q.s - x.s0) < 25) x.a = Math.max(x.a, i - 1); // wachtrij hoort er niet bij
+      if (!x.r || stap * x.r > 0) { x.s1 = q.s; x.b = i; } x.n++; x.d += q.d; x.mis = 0;
+    }
+    for (const [id, x] of [...open]) if (!hier.has(id) && (++x.mis > 4 || p[i][0] - p[x.b][0] > 90)) klaar(id, x);
+  }
+  for (const [id, x] of [...open]) klaar(id, x);
+  ritten.sort((q, r) => q.d - r.d); const kabels = [];
+  for (const r of ritten) if (!kabels.some(q => Math.min(q.b, r.b) - Math.max(q.a, r.a) > .3 * Math.min(q.b - q.a, r.b - r.a))) kabels.push(r);
+  kabels.sort((q, r) => q.a - r.a);
+  // 2. alles ertussen: afdalingen en stukken omhoog
+  const delen = [], gereden = new Map();
+  const vrij = (van, tot) => { if (tot - van > 3) for (const [a, b] of stukken(g.slice(van, tot + 1))) stuk(van + a, van + b); };
+  const stuk = (a, b) => {
+    if (g[b] > g[a]) { delen.push({ soort: 'op', t0: p[a][0], t1: p[b][0], h0: Math.round(g[a]), h1: Math.round(g[b]) }); return; }
+    let m = 0, top = 0, sec = 0, w = a; const per = new Map();
+    for (let i = a + 1; i <= b; i++) {
+      const dt = p[i][0] - p[i - 1][0]; if (d[i] / dt > .7 && dt < 60) sec += dt; if (i > a + 1 && i < b) top = Math.max(top, vast(i));
+      const e = afstand([p[w][1], p[w][2]], [p[i][1], p[i][2]]); if (e < 25 && i < b) continue; w = i; m += e; // stappen van 25 m, anders telt gps-ruis mee
+      let beste = null; for (const [id, q] of zp.bij([p[i][1], p[i][2]], 35)) if (!beste || q.d < beste.d) beste = { id, d: q.d };
+      if (beste) per.set(beste.id, (per.get(beste.id) || 0) + e);
+    }
+    const pistes = [...per].filter(([id, x]) => x >= Math.min(250, D.pd.pistes[id].len * .5)).map(([id]) => id);
+    for (const id of pistes) gereden.set(id, true);
+    delen.push({ soort: 'af', a, b, t0: p[a][0], t1: p[b][0], h0: Math.round(g[a]), h1: Math.round(g[b]), m: Math.round(m), top, sec, pistes });
+  };
+  let vanaf = 0;
+  for (const r of kabels) { vrij(vanaf, r.a); delen.push({ soort: 'lift', lift: r.id, neer: r.neer, a: r.a, b: r.b, t0: p[r.a][0], t1: p[r.b][0], h0: Math.round(g[r.a]), h1: Math.round(g[r.b]) }); vanaf = r.b; }
+  vrij(vanaf, n - 1);
+  const af = delen.filter(x => x.soort === 'af');
+  return { delen, afdalingen: af.length, liften: delen.filter(x => x.soort === 'lift').length, daal: af.reduce((s, x) => s + x.h0 - x.h1, 0), m: af.reduce((s, x) => s + x.m, 0), top: Math.max(0, ...af.map(x => x.top)), sec: af.reduce((s, x) => s + x.sec, 0), pistes: [...gereden.keys()], van: p[0][0], tot: p.at(-1)[0] };
+}

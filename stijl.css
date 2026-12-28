@@ -93,3 +93,6 @@ details { border-bottom: 1px solid var(--lijn); } summary { list-style: none; di
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
 .tip a { color: inherit; font-weight: 700; }
+
+.keuzes { margin-top: 10px; } .keuzes summary { min-height: 52px; } .keuzes .opties { margin: 0 0 12px; }
+#standchip { min-height: 44px; } .opt { min-height: 46px; }

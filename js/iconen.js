@@ -23,6 +23,7 @@ const P = {
   winkel: '<path d="M5 8h14l-1 12.5H6zM8.5 8a3.5 3.5 0 0 1 7 0"/>',
   ski: '<path d="M4 20L16.5 3.5M9 20.5L20.5 6M7.4 12.4l4 3"/>',
   uitzicht: '<path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
+  dag: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.2M9.5 2.8h5M18.6 6.4l1.4 1.4"/>',
   top: '<path d="M12 5l8 14H4z"/>', col: '<path d="M3 8c4 0 5 7 9 7s5-7 9-7"/>', plaats: '<circle cx="12" cy="12" r="4"/>',
   punt: '<path d="M12 21.5S5 14.6 5 9.6a7 7 0 0 1 14 0c0 5-7 11.9-7 11.9z"/><circle cx="12" cy="9.6" r="2.4"/>',
   deel: '<path d="M12 3v12M7.5 7.5L12 3l4.5 4.5M5 13v6.5h14V13"/>',

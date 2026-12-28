@@ -75,7 +75,7 @@ export async function maakKaart(el, D, start) {
 
   const src = (id, d, o = {}) => map.addSource(id, { type: 'geojson', data: d, ...o });
   src('vlakken', fc([])); src('pistes', fc([]), { tolerance: .2 }); src('vlak', fc([])); src('liften', fc([]), { tolerance: .1 }); src('liftpunt', fc([]));
-  src('plekken', fc([])); src('route', fc([])); src('keuze', fc([])); src('punten', fc([])); src('namen', fc([]));
+  src('plekken', fc([])); src('spoor', fc([])); src('route', fc([])); src('keuze', fc([])); src('punten', fc([])); src('namen', fc([]));
 
   const L = (l, voor) => map.addLayer(l, voor), rond = { 'line-cap': 'round', 'line-join': 'round' };
   const dicht = ['==', ['get', 's'], 'd'], nietDicht = ['!=', ['get', 's'], 'd'];
@@ -83,6 +83,8 @@ export async function maakKaart(el, D, start) {
   // keuze en route liggen als brede gele band onder de piste, zodat de pistekleur zichtbaar blijft
   L({ id: 'keuze-rand', type: 'line', source: 'keuze', layout: rond, paint: { 'line-color': '#10233d', 'line-width': Z(10, 8, 13, 14, 17, 30), 'line-opacity': .9 } });
   L({ id: 'keuze', type: 'line', source: 'keuze', layout: rond, paint: { 'line-color': '#ffd21f', 'line-width': Z(10, 6, 13, 11, 17, 25) } });
+  L({ id: 'dagspoor-rand', type: 'line', source: 'spoor', layout: rond, paint: { 'line-color': '#ffffff', 'line-width': Z(10, 4, 14, 7, 17, 10) } });
+  L({ id: 'dagspoor', type: 'line', source: 'spoor', layout: rond, paint: { 'line-color': '#7b3f98', 'line-width': Z(10, 2.4, 14, 4.5, 17, 6.5) } });
   L({ id: 'route-rand', type: 'line', source: 'route', layout: rond, paint: { 'line-color': '#10233d', 'line-width': Z(10, 8.5, 13, 14, 17, 30) } });
   L({ id: 'route', type: 'line', source: 'route', layout: rond, paint: { 'line-color': '#ffd21f', 'line-width': Z(10, 6.5, 13, 11, 17, 25) } });
   L({ id: 'route-loop', type: 'line', source: 'route', filter: ['>=', ['get', 's'], 2], paint: { 'line-color': '#10233d', 'line-width': Z(10, 1.6, 15, 3), 'line-dasharray': [.6, 1.8] } });
@@ -119,7 +121,7 @@ export async function maakKaart(el, D, start) {
 export function vul(map, D, stand, F) {
   const kl = p => p.kleur || 'geen';
   const st = p => stand.piste(p.id) || '';
-  const toon = p => (F.kleur[kl(p)] !== false) && !(F.alleenOpen && st(p) === 'd');
+  const toon = p => !p.weg && (F.kleur[kl(p)] !== false) && !(F.alleenOpen && st(p) === 'd');
   const fw = [], fn = [], fv = [];
   D.pd.wegen.forEach((w, i) => {
     const p = D.pd.pistes[w.p]; if (!toon(p)) return;
@@ -128,11 +130,11 @@ export function vul(map, D, stand, F) {
     if (F.vlak) for (const v of w.v) fv.push(lijn(v, { p: p.id }));
   });
   map.getSource('pistes').setData(fc(fw)); map.getSource('namen').setData(fc(fn)); map.getSource('vlak').setData(fc(fv));
-  map.getSource('vlakken').setData(fc(D.pd.vlakken.filter(v => F.kleur[v.k || 'geen'] !== false).map(v => ({ type: 'Feature', properties: { k: v.k || 'geen', s: v.p != null ? stand.piste(v.p) || '' : '' }, geometry: { type: 'Polygon', coordinates: [v.c] } }))));
-  const li = D.liften.filter(l => !(F.alleenOpen && stand.lift(l.id)?.s === 'd') && !(F.geenSleep && (l.soort === 'sleeplift' || l.soort === 'touwlift')));
+  map.getSource('vlakken').setData(fc(D.pd.vlakken.filter(v => !v.weg && F.kleur[v.k || 'geen'] !== false).map(v => ({ type: 'Feature', properties: { k: v.k || 'geen', s: v.p != null ? stand.piste(v.p) || '' : '' }, geometry: { type: 'Polygon', coordinates: [v.c] } }))));
+  const li = D.liften.filter(l => !l.weg && !(F.alleenOpen && stand.lift(l.id)?.s === 'd') && !(F.geenSleep && (l.soort === 'sleeplift' || l.soort === 'touwlift')));
   const ls = l => stand.lift(l.id)?.s === 'd' ? 'd' : '';
   map.getSource('liften').setData(fc(li.map(l => lijn(l.c, { l: l.id, n: l.naam || '', s: ls(l) }, l.id))));
   map.getSource('liftpunt').setData(fc(li.flatMap(l => { const p = { l: l.id, t: l.soort, s: ls(l) }; return l.beide || l.len > 1500 ? [punt(l.c[0], p), punt(l.c.at(-1), p)] : [punt(l.c[0], p)]; })));
-  map.getSource('plekken').setData(fc(D.plekken.map((q, i) => ({ q, i })).filter(({ q }) => ['top', 'plaats', 'col'].includes(q.c) || F.plek[q.c]).map(({ q, i }) => punt(q.ll, { i, c: q.c, n: q.n || '', h: q.h, s: q.s || '', piste: q.piste || 0 }))));
+  map.getSource('plekken').setData(fc(D.plekken.map((q, i) => ({ q, i })).filter(({ q }) => !q.weg && (['top', 'plaats', 'col'].includes(q.c) || F.plek[q.c])).map(({ q, i }) => punt(q.ll, { i, c: q.c, n: q.n || '', h: q.h, s: q.s || '', piste: q.piste || 0 }))));
 }
 export { ml, fc, lijn, punt };
