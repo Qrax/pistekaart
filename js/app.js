@@ -3,8 +3,9 @@ import { icoon } from './iconen.js';
 import { Net, afstand, SOORT } from './route.js';
 import { Stand } from './stand.js';
 import { Zoeker, leesPunten, schoon, verwerk } from './dag.js';
-import { PAKKEN, SATELLIET, VERSIE } from './pakket.js';
-import { APP, APK, APKVERSIE, BASIS } from './config.js';
+import { PAKKEN, SATELLIET } from './pakket.js';
+import { APP, APK, BASIS } from './config.js';
+import { maakBijwerken } from './bijwerken.js';
 import { maakSamen } from './samen.js';
 import { samenvoegen } from './groep.js';
 import { maakNieuw, NIEUW } from './nieuw.js';
@@ -476,9 +477,10 @@ function toonOver() {
     ${S.gps ? '' : `<div class="kn"><button class="k hoofd" data-do="stip">Laat zien waar ik ben</button></div><p class="bij na">Je ziet jezelf dan als blauwe stip, ook zonder internet. Je plek blijft op je telefoon.</p>`}
     ${S.offline ? tip(APP ? 'De hele kaart zit in de app en werkt zonder internet. Met internet ververst hij de stand en het weer.' : 'De hele kaart staat op je telefoon en opent ook zonder internet.', '', 'vink').replace('class="ic', 'style="color:var(--open)" class="ic') : tip(`Nog aan het opslaan${S.laad ? ` (${S.laad}%)` : ''}. Hou de kaart open met internet tot dit klaar is.`, 'kalm', 'offline')}
     ${tip('Deze kaart vervangt de borden en de pistedienst niet. Een dicht bord is dicht, ook als de kaart open zegt. Pistes en vlakke stukken kunnen in het echt anders liggen.', 'rood')}
-    ${los ? '' : `<h3 class="kopje">Zet hem op je beginscherm</h3><div class="groep rust">${ios ? 'Open de kaart in Safari, tik op het deelknopje en kies "Zet op beginscherm". Open hem daarna een keer vanaf het beginscherm met internet, want de iPhone bewaart die versie apart.' : 'Tik in Chrome op de drie puntjes en kies "Toevoegen aan startscherm" of "App installeren".'}</div>${instal ? '<div class="kn"><button class="k hoofd" data-do="instal">Zet op beginscherm</button></div>' : ''}${S.apk && /Android/.test(navigator.userAgent) ? `<div class="groep"><a class="rij pijl" href="${APK}"><span class="bord vk" style="--k:#2a9d4a">${icoon('offline')}</span><span class="m"><b>Android-app</b><small>Downloaden, 21 MB</small></span></a></div>` : ''}`}
+    ${los ? '' : `<h3 class="kopje">Zet hem op je beginscherm</h3><div class="groep rust">${ios ? 'Open de kaart in Safari, tik op het deelknopje en kies "Zet op beginscherm". Open hem daarna een keer vanaf het beginscherm met internet, want de iPhone bewaart die versie apart.' : 'Tik in Chrome op de drie puntjes en kies "Toevoegen aan startscherm" of "App installeren".'}</div>${instal ? '<div class="kn"><button class="k hoofd" data-do="instal">Zet op beginscherm</button></div>' : ''}${S.apk && /Android/.test(navigator.userAgent) ? `<div class="groep"><a class="rij pijl" href="${APK}"><span class="bord vk" style="--k:#2a9d4a">${icoon('offline')}</span><span class="m"><b>Android-app</b><small>Downloaden${S.apk > 1e6 ? `, ${Math.round(S.apk / 1e6)} MB` : ''}. Daarna werkt hij zichzelf bij</small></span></a></div>` : ''}`}
+    <h3 class="kopje">Versie</h3><div class="groep" id="bijrij">${bijwerken.rij()}</div>
     <h3 class="kopje">Zo werkt het</h3><div class="groep">${uitleg.map(([i, t]) => `<div class="rij stil"><span class="bord vk" style="--k:#8e8e93">${icoon(i)}</span><span class="m" style="font-size:15px;line-height:1.35">${t}</span></div>`).join('')}</div>
-    <h3 class="kopje">Bronnen</h3><p class="tekst bij">Pistes, liften en plekken: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-bijdragers</a> (ODbL), basiskaart via Protomaps. Hoogtes: IGN RGE ALTI en swisstopo swissALTI3D. Satelliet: IGN BD ORTHO en swisstopo SWISSIMAGE. Stand en sneeuw: portesdusoleil.com, lesgets.com en skipass-pds-ch.ch. Weer: Open-Meteo. Kaartsoftware: MapLibre. Letter: Inter. Dit is geen officiële kaart van Portes du Soleil. <a href="privacy.html" target="_blank" rel="noopener">Privacy</a>.</p><p class="bij na">Versie ${esc(VERSIE)}</p>`, { id: 'over' });
+    <h3 class="kopje">Bronnen</h3><p class="tekst bij">Pistes, liften en plekken: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-bijdragers</a> (ODbL), basiskaart via Protomaps. Hoogtes: IGN RGE ALTI en swisstopo swissALTI3D. Satelliet: IGN BD ORTHO en swisstopo SWISSIMAGE. Stand en sneeuw: portesdusoleil.com, lesgets.com en skipass-pds-ch.ch. Weer: Open-Meteo. Kaartsoftware: MapLibre. Letter: Inter. Dit is geen officiële kaart van Portes du Soleil. <a href="privacy.html" target="_blank" rel="noopener">Privacy</a>.</p>`, { id: 'over' });
 }
 
 // ---------- gps
@@ -712,14 +714,10 @@ async function slaOp() {
   }
   for (const q of await c.keys()) if (![...Object.values(PAKKEN), SATELLIET].some(p => new URL(p.u, location.href).href === q.url)) await c.delete(q);
 }
-// de app haalt zichzelf niet op; hij zegt alleen dat er een nieuwere is
-if (!APP) fetch('apk.json', { cache: 'no-store' }).then(r => r.json()).then(d => { S.apk = d.code > 0; }).catch(() => {});
-async function nieuweApp() {
-  try { const d = await (await fetch(APKVERSIE, { cache: 'no-store' })).json(); if (d.code > window.PistekaartApp.versie()) melding('Er is een nieuwere versie van de app.', 'Downloaden', () => { location.href = APK; }, 15000); } catch { /* geen net, of nog niets nieuws */ }
-}
+if (!APP) fetch('apk.json', { cache: 'no-store' }).then(r => r.json()).then(d => { S.apk = d.code > 0 && (d.b || 1); }).catch(() => {});
 let bezig = false, poging = 0;
 async function offline() {
-  if (APP) { S.offline = true; nieuweApp(); return; }
+  if (APP) { S.offline = true; return; }
   if (bezig || S.offline) return; bezig = true;
   try {
     let sw = false;
@@ -789,6 +787,7 @@ let wacht_ = false; // er staat een stap in de geschiedenis die een open blad vo
 const ietsOpen = () => B.open || !!S.speelStop || !$('#zoeker').hidden || !!$('#vraag');
 function geschiedenis() { if (APP) return; if (ietsOpen() && !wacht_) { wacht_ = true; history.pushState({ kaart: 1 }, ''); } }
 addEventListener('popstate', () => { wacht_ = false; if (ietsOpen()) { window.kaartTerug(); geschiedenis(); } });
+const bijwerken = maakBijwerken({ melding, spoorAan: () => spoorAan() }); Object.assign(DOE, bijwerken.DOE);
 window.kaartTerug = () => { if (nieuw?.bezig()) { nieuw.stop(); return true; } if (S.speelStop) { S.speelStop(); return true; } if ($('#vraag')) { $('#vraag .nee').click(); return true; } if (!$('#zoeker').hidden) { sluitZoek(); return true; } if (B.open) { if (bladOp === 'dagen') DOE.dag(); else if (bladOp === 'plan') samen.toonPlannen(); else if (B.vol && (S.tab === 'kaart' || S.tab === 'dag')) { zetHalf(); } else DOE.dicht(); return true; } return false; };
 document.addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (!b) return; const [a, ...r] = b.dataset.do.split(':'); (DOE[a] || samen?.DOE[a] || nieuw?.DOE[a])?.(...r); });
 
@@ -843,6 +842,6 @@ function opKaart() {
     addEventListener('hashchange', openLink); if (openLink()) bewaar('gezien', true); else if (!haal('gezien', false)) { bewaar('gezien', true); toonOver(); }
     if (haal('nieuw', 0) < NIEUW) { const oud = $('#blad').hidden; bewaar('nieuw', NIEUW); if (window.DEMO_CODE) nieuw.DOE.nieuw(); else if (oud) melding('Er is veel nieuw op de kaart.', 'Laat zien', () => nieuw.DOE.nieuw(), 12000); }
     gpsBijStart(); spoorVerder(); setTimeout(() => { if (bladOp !== 'dag') dagInhaal().catch(() => {}); }, 8000); setInterval(() => !document.hidden && S.gps && oudeStip(), 15000);
-    if (navigator.serviceWorker) { let had = !!navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) melding('Er staat een nieuwe versie klaar.', 'Laden', () => location.reload(), 0); had = true; }); }
-  } catch (e) { console.error(e); $('#begin p').textContent = 'De kaart wil niet laden. Heb je even internet? Herlaad dan de pagina.'; }
+    bijwerken.gestart();
+  } catch (e) { console.error(e); bijwerken.mislukt(); $('#begin p').textContent = 'De kaart wil niet laden. Heb je even internet? Herlaad dan de pagina.'; }
 })();
