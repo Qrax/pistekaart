@@ -12,7 +12,15 @@ export class Wegen {
   constructor(j) {
     this.k = []; this.h = []; let x = j.o[0], y = j.o[1]; for (let i = 0; i < j.k.length; i += 3) { x += j.k[i]; y += j.k[i + 1]; this.k.push([x / 1e5, y / 1e5]); this.h.push(j.k[i + 2]); }
     this.r = j.r; this.uit = this.k.map(() => []); this.cel = new Map(); this.r.forEach((e, i) => { this.uit[e[0]].push(i); this.uit[e[1]].push(i); });
-    this.r.forEach((e, i) => { const c = this.lijn(i), w = new Set(); for (let q = 1; q < c.length; q++) { const n = Math.ceil(Math.max(Math.abs(c[q][0] - c[q - 1][0]), Math.abs(c[q][1] - c[q - 1][1])) / CEL * 2) || 1; for (let s = 0; s <= n; s++) w.add(this.vak(c[q - 1][0] + (c[q][0] - c[q - 1][0]) * s / n, c[q - 1][1] + (c[q][1] - c[q - 1][1]) * s / n)); } for (const v of w) { if (!this.cel.has(v)) this.cel.set(v, []); this.cel.get(v).push(i); } });
+    // zonder per straat een lijst met punten te maken: dit zijn er elfduizend, en een trage telefoon staat er anders te lang op stil
+    this.r.forEach((e, i) => {
+      const A = this.k[e[0]], Z = this.k[e[1]], N = e.length; let px = A[0], py = A[1], x = Math.round(px * 1e5), y = Math.round(py * 1e5); const w = [];
+      for (let q = 3; ; q += 2) {
+        const eind = q >= N, qx = eind ? Z[0] : (x += e[q]) / 1e5, qy = eind ? Z[1] : (y += e[q + 1]) / 1e5, n = Math.ceil(Math.max(Math.abs(qx - px), Math.abs(qy - py)) / CEL * 2) || 1;
+        for (let s = 0; s <= n; s++) { const v = this.vak(px + (qx - px) * s / n, py + (qy - py) * s / n); if (!w.includes(v)) { w.push(v); const l = this.cel.get(v); if (l) l.push(i); else this.cel.set(v, [i]); } }
+        if (eind) break; px = qx; py = qy;
+      }
+    });
   }
   vak(x, y) { return Math.floor(x / CEL) * 1e6 + Math.floor(y / CEL); }
   lijn(i) { const e = this.r[i], c = [this.k[e[0]]]; let x = Math.round(c[0][0] * 1e5), y = Math.round(c[0][1] * 1e5); for (let q = 3; q < e.length; q += 2) { x += e[q]; y += e[q + 1]; c.push([x / 1e5, y / 1e5]); } c.push(this.k[e[1]]); return c; }
@@ -20,10 +28,12 @@ export class Wegen {
   prik(ll, max = 150) {
     let b = null; const X = Math.floor(ll[0] / CEL), Y = Math.floor(ll[1] / CEL), W = Math.ceil(max / 150), gezien = new Set();
     for (let i = -W; i <= W; i++) for (let q = -W; q <= W; q++) for (const ri of this.cel.get((X + i) * 1e6 + Y + q) || []) {
-      if (gezien.has(ri)) continue; gezien.add(ri); const c = this.lijn(ri); let voor = 0, lang = 0, beste = null;
-      for (let s = 1; s < c.length; s++) {
-        const ax = (c[s - 1][0] - ll[0]) * KX, ay = (c[s - 1][1] - ll[1]) * KY, dx = (c[s][0] - c[s - 1][0]) * KX, dy = (c[s][1] - c[s - 1][1]) * KY, l = Math.hypot(dx, dy), t = l ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l / l)) : 0, d = Math.hypot(ax + t * dx, ay + t * dy);
-        if (d < max && (!b || d < b.d) && (!beste || d < beste.d)) beste = { r: ri, d, voor: lang + t * l, s, ll: [c[s - 1][0] + t * (c[s][0] - c[s - 1][0]), c[s - 1][1] + t * (c[s][1] - c[s - 1][1])] }; lang += l;
+      if (gezien.has(ri)) continue; gezien.add(ri); const e = this.r[ri], A = this.k[e[0]], Z = this.k[e[1]], N = e.length; let lang = 0, beste = null, px = A[0], py = A[1], x = Math.round(px * 1e5), y = Math.round(py * 1e5);
+      for (let s = 1, n = 3; ; s++, n += 2) { // dezelfde punten als lijn(ri), een voor een
+        const eind = n >= N, qx = eind ? Z[0] : (x += e[n]) / 1e5, qy = eind ? Z[1] : (y += e[n + 1]) / 1e5;
+        const ax = (px - ll[0]) * KX, ay = (py - ll[1]) * KY, dx = (qx - px) * KX, dy = (qy - py) * KY, l = Math.hypot(dx, dy), t = l ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l / l)) : 0, d = Math.hypot(ax + t * dx, ay + t * dy);
+        if (d < max && (!b || d < b.d) && (!beste || d < beste.d)) beste = { r: ri, d, voor: lang + t * l, s, ll: [px + t * (qx - px), py + t * (qy - py)] }; lang += l;
+        if (eind) break; px = qx; py = qy;
       }
       if (beste) { b = beste; b.t = lang ? b.voor / lang : 0; }
     }
@@ -32,11 +42,12 @@ export class Wegen {
   tijd(m, dh) { return m / LOOP + Math.max(0, dh) * KLIM; }
   // lopen vanaf een plek naar alles binnen max meter; terug = juist van alles naar deze plek toe
   vanaf(p, max = 2500, terug = false) {
-    const na = new Map(), h = [], push = x => { let i = h.push(x) - 1; while (i) { const q = (i - 1) >> 1; if (h[q][0] <= h[i][0]) break; [h[q], h[i]] = [h[i], h[q]]; i = q; } };
-    const pop = () => { const r = h[0], l = h.pop(); if (h.length) { h[0] = l; let i = 0; for (;;) { let a = 2 * i + 1; if (a >= h.length) break; if (a + 1 < h.length && h[a + 1][0] < h[a][0]) a++; if (h[i][0] <= h[a][0]) break; [h[a], h[i]] = [h[i], h[a]]; i = a; } } return r; };
-    const zet = (k, sec, m, rand, van) => { const o = na.get(k); if (m <= max && (!o || sec < o.sec)) { na.set(k, { sec, m, rand, van }); push([sec, k]); } };
+    const na = new Map(), hs = [], hk = []; // de wachtrij: seconden en knopen, in twee rijen getallen
+    const push = (s, k) => { let i = hs.length; hs.push(s); hk.push(k); while (i) { const q = (i - 1) >> 1; if (hs[q] <= s) break; hs[i] = hs[q]; hk[i] = hk[q]; i = q; } hs[i] = s; hk[i] = k; };
+    const zak = () => { const s = hs.pop(), k = hk.pop(), n = hs.length; if (!n) return; let i = 0; for (;;) { let a = 2 * i + 1; if (a >= n) break; if (a + 1 < n && hs[a + 1] < hs[a]) a++; if (s <= hs[a]) break; hs[i] = hs[a]; hk[i] = hk[a]; i = a; } hs[i] = s; hk[i] = k; };
+    const zet = (k, sec, m, rand, van) => { if (m > max) return; const o = na.get(k); if (!o) na.set(k, { sec, m, rand, van }); else if (sec < o.sec) { o.sec = sec; o.m = m; o.rand = rand; o.van = van; } else return; push(sec, k); };
     const e = this.r[p.r], dh = this.h[e[1]] - this.h[e[0]], om = terug ? -1 : 1, los = p.d / .75; zet(e[0], los + this.tijd(e[2] * p.t, -dh * p.t * om), p.d + e[2] * p.t, p.r, -1); zet(e[1], los + this.tijd(e[2] * (1 - p.t), dh * (1 - p.t) * om), p.d + e[2] * (1 - p.t), p.r, -1);
-    while (h.length) { const [s, k] = pop(), o = na.get(k); if (s > o.sec) continue; for (const ri of this.uit[k]) { const r = this.r[ri], n = r[0] === k ? r[1] : r[0]; zet(n, s + this.tijd(r[2], (this.h[n] - this.h[k]) * om), o.m + r[2], ri, k); } }
+    while (hs.length) { const s = hs[0], k = hk[0], o = na.get(k); zak(); if (s > o.sec) continue; for (const ri of this.uit[k]) { const r = this.r[ri], n = r[0] === k ? r[1] : r[0]; zet(n, s + this.tijd(r[2], (this.h[n] - this.h[k]) * om), o.m + r[2], ri, k); } }
     return { p, na, terug };
   }
   // hoe ver is een andere plek in zo'n boom: { sec, m, via }
@@ -62,7 +73,7 @@ export class Wegen {
 // ---------- haltes, lijnen en tijden
 export class Bus {
   constructor(j, lopen) {
-    Object.assign(this, { haltes: j.haltes, lijnen: j.lijnen, bronnen: j.bronnen, p: j.patronen, van: j.van, tot: j.tot, diensten: j.diensten }); this.weg = new Wegen(lopen);
+    Object.assign(this, { haltes: j.haltes, lijnen: j.lijnen, bronnen: j.bronnen, p: j.patronen, van: j.van, tot: j.tot, diensten: j.diensten }); this.weg = lopen instanceof Wegen ? lopen : new Wegen(lopen);
     this.bijHalte = this.haltes.map(() => []); this.p.forEach((p, pi) => p.h.forEach((h, i) => { if (i < p.h.length - 1 && !p.geenIn?.includes(i)) this.bijHalte[h].push([pi, i]); }));
     this.prikken = this.haltes.map(h => this.weg.prik([h[1], h[2]], 150)); this.dagen = new Map(); this.lijntjes = new Map(); this.bomen = new Map(); this.buren = []; this.groepen = [];
   }
@@ -101,7 +112,7 @@ export class Bus {
   // haltes op loopafstand van een plek, dichtste eerst: voor 'welke bus gaat hier'
   bij(ll, max = 700) { const b = this.boom(ll, max, false); return this.haltes.map((h, i) => { const q = b && this.prikken[i] && this.weg.tot(b, this.prikken[i]), d = afst(ll, [h[1], h[2]]); return q && q.m <= max ? { h: i, m: q.m, sec: q.sec, weg: true } : !b && d * 1.4 <= max ? { h: i, m: d, sec: d * 1.4 / .75, weg: false } : null; }).filter(Boolean).sort((a, b) => a.sec - b.sec); }
   // van halte naar andere haltes in de buurt om over te stappen
-  over(h) { return this.buren[h] ||= (() => { const p = this.prikken[h]; if (!p) return []; const b = this.weg.vanaf(p, 450); return this.haltes.map((_, i) => { const q = i !== h && this.prikken[i] && this.bijHalte[i].length && this.weg.tot(b, this.prikken[i]); return q && q.m <= 450 ? { h: i, ...q, b } : null; }).filter(Boolean); })(); }
+  over(h) { return this.buren[h] ||= (() => { const p = this.prikken[h]; if (!p) return []; const b = this.weg.vanaf(p, 450), [, X, Y] = this.haltes[h]; return this.haltes.map((x, i) => { const q = i !== h && Math.abs(x[1] - X) * KX < 800 && Math.abs(x[2] - Y) * KY < 800 && this.prikken[i] && this.bijHalte[i].length && this.weg.tot(b, this.prikken[i]); return q && q.m <= 450 ? { h: i, ...q, b } : null; }).filter(Boolean); })(); }
   // lopen tussen twee haltes, als er een weg bekend is: om te zeggen hoe ver het zonder bus is
   zonder(a, z) { const p = this.prikken[a], q = this.prikken[z]; return p && q ? this.weg.tot(this.weg.vanaf(p, 9000), q) : null; }
   // de lijn op de kaart: over de weg van halte naar halte, en waar we de weg niet kennen recht

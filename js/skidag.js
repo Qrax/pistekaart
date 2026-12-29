@@ -3,11 +3,12 @@
 // Klopt er dan iets niet, dan kiezen we opnieuw zonder dat stuk. De uitkomst is een rij stops, dus gewoon een dagplan.
 import { getal, norm } from './hulp.js';
 import { GB } from './gebied.js';
-import { SOORT, TEMPO } from './route.js';
+import { afstand, SOORT, TEMPO } from './route.js';
 import { rit, rekenen, lukken, ineens } from './plan.js';
 import { bereik, einden, zoekWens, KLEUREN, LIFTNAAM } from './wens.js';
 import { hoort, schat, soort, zonUren, zinTijd } from './sneeuw.js';
 
+const heeftLift = (net, b) => net.r.some(e => e[2] === SOORT.LIFT && b.best[e[0]] < 9000);
 // n: hoogstens zoveel pistes, voor: hoogstens zoveel voor het eten, eet: minuten aan tafel, rust: minuten na elke piste, klaar: dan is de laatste piste uit, start: gewone vertrektijd. Tijden in minuten op de dag
 export const VAART = { rustig: { n: 5, voor: 3, eet: 90, rust: 15, klaar: 900, start: 600 }, gewoon: { n: 7, voor: 4, eet: 60, rust: 5, klaar: 930, start: 540 }, vol: { n: 12, voor: 6, eet: 45, rust: 0, klaar: 975, start: 510 } };
 export const EET = [720, 810], SPELING = 30; // eten tussen 12:00 en 13:30, en minstens een half uur over voor de laatste lift
@@ -16,7 +17,7 @@ const en = l => l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' en ' +
 
 // waar kom je op de berg als je van huis gaat, en hoe lang duurt dat: te voet over straat en met hooguit twee bussen. Terug naar huis rekenen we even lang
 export function* instap(net, ll, o, t0) {
-  const B = net.bus, uit = new Map(), kan = (k, sec) => { if (sec < (uit.get(k) ?? 5400)) uit.set(k, sec); }; if (!B || !net.inDorp(ll, true)) { for (const q of net.rond(ll, 350, true)) kan(q.k, q.sec); return [...uit].map(([k, sec]) => ({ k, sec })); }
+  const B = net.bus, uit = new Map(), kan = (k, sec) => { if (sec < (uit.get(k) ?? 5400)) uit.set(k, sec); }; if (!B || !net.inDorp(ll, true)) { for (const q of net.thuisRond(ll, true)) kan(q.k, q.sec); return [...uit].map(([k, sec]) => ({ k, sec })); }
   const n = net.k.length, p = B.metHoogte(ll), S = net.straat(p, p, { A: true, Z: true, max: 2500 }, net.rond(p, 350, true), []).S, best = new Map(); let nu = []; for (const q of S) q.k < n ? kan(q.k, q.sec) : nu.push([q.k - n - 1, q.sec]); yield;
   for (let ronde = 0; ronde < 2 && !o.geenBus; ronde++) {
     const verder = new Map(); for (const [h, s] of nu) for (const [pi, i] of B.bijHalte[h]) { const q = B.p[pi], v = B.volgende(pi, i, t0 + s, o.dag, 60); if (v) for (let j = i + 1; j < q.h.length; j++) { const sec = s + v.wacht + (q.t[j] - q.t[i]) * 60; if (sec < (best.get(q.h[j]) ?? 5400) && !q.geenUit?.includes(j)) { best.set(q.h[j], sec); verder.set(q.h[j], sec); } } }
@@ -26,23 +27,50 @@ export function* instap(net, ll, o, t0) {
 }
 
 /* x = { wens: uit leesWens, vaart: 'rustig' | 'gewoon' | 'vol', start: minuten, dag, thuis: { ll } of null, eten (standaard ja), net, pd, liften, plekken, so (soort.json),
-     max: de moeilijkste kleur onderweg als die anders mag zijn dan in de wens,
+     max: de moeilijkste kleur onderweg als die anders mag zijn dan in de wens, lift: nummer van de lift waar de dag begint en eindigt in plaats van thuis,
      o: de opties waar het plan straks mee rekent (max, tempo, wacht, bord, en lift() en piste() als de stand bekend is), weer, druk(p), melding(p), mist: Set van pistes die je nog niet reed (bij wens.nieuw), niet: [[nummers van pistes]] van dagen die je al zag }
-   Geeft { stops, redenen: { p12: 'waarom' }, zegt: [wat niet lukte], thuisTip, start, max, geenSleep, u: uitkomst van reken, pistes: [nummers] }. Lukt er niets, dan is stops null en staat in zegt waarom; ruimer is dan de max waarmee het misschien wel lukt.
+   Geeft { stops, redenen: { p12: 'waarom' }, zegt: [wat niet lukte], thuisTip, start, max, geenSleep, u: uitkomst van reken, pistes: [nummers] }. Lukt er niets, dan is stops null en staat in zegt waarom. In voorstel staat dan wat wel lukt, want dat is echt uitgerekend:
+     { s: 'ruimer', max } onderweg iets moeilijkers, { s: 'kleur', kleuren } een kleur erbij, { s: 'lift', id, n, ver, kleuren? } bij een andere lift beginnen (met die kleuren), { s: 'kort', n } een korte dag met n pistes.
    Een andere dag: nog een keer, met de pistes van de vorige dagen in niet. */
 export const maakDag = x => ineens(maken(x));
 export function* maken(x) {
+  const d = yield* proef(x), { zoek, ...uit } = d; if (d.stops || !zoek) return uit;
+  // ---------- het lukt zo niet: uitrekenen wat wel lukt. Nooit meer dan een kleur moeilijker dan gevraagd, en wie groen vraagt krijgt nooit rood
+  const w = x.wens, eigen = w.max ?? x.o.max ?? 2, voorstel = [], meer = w.kleuren && eigen < 3 ? { ...w, kleuren: [...w.kleuren, KLEUREN[eigen + 1]], max: eigen + 1 } : null, lukt = function* (y) { const r = yield* proef({ ...x, ...y }); return r.stops ? r : null; }, max = Math.max(1, x.max ?? eigen);
+  if (eigen > 0 && max === eigen && max < 3 && (yield* lukt({ max: max + 1 }))) voorstel.push({ s: 'ruimer', max: max + 1 });
+  if (!voorstel.length && meer && (yield* lukt({ max: undefined, wens: meer }))) voorstel.push({ s: 'kleur', kleuren: meer.kleuren });
+  // een andere lift om te beginnen: dichtstbij eerst, en niet nog een keer op een plek die net niet lukte. Lukt dat nergens, dan met een kleur erbij
+  const hier = x.thuis?.ll || zoek.van.ll, lijst = startLiften(x, hier).filter(l => !zoek.knopen.has(l.k)), elders = function* (y) { const gehad = [zoek.van.ll]; for (const l of lijst) { if (gehad.length > 7) return; if (gehad.some(q => afstand(q, l.ll) < 600)) continue; gehad.push(l.ll); if (yield* lukt({ ...y, lift: l.id })) return { s: 'lift', id: l.id, n: l.n, ver: x.thuis?.ll ? l.ver : null }; } };
+  const l = yield* elders({}); if (l) voorstel.push(l); if (!voorstel.length && meer) { const l = yield* elders({ max: undefined, wens: meer }); if (l) voorstel.push({ ...l, kleuren: meer.kleuren }); }
+  if (!voorstel.length) { const r = yield* lukt({ kort: true }); if (r) voorstel.push({ s: 'kort', n: r.pistes.length }); }
+  // ---------- waarom niet, en wat wel. Alleen wat net bleek te kloppen
+  const v = Object.fromEntries(voorstel.map(q => [q.s, q])), van = zoek.van.thuis ? 'je huis' : kortNaam(zoek.van.n), kl = w.kleuren ? `met alleen ${w.kleuren.join(' of ').replace(/ of (?=.* of )/g, ', ')} ` : '', zegt = [];
+  zegt.push(v.ruimer ? `Vanaf ${van} lukt een hele dag niet zonder een ${EEN[v.ruimer.max]} piste onderweg.` : v.kleur ? `Vanaf ${van} zijn er te weinig ${en(w.kleuren.map(k => EEN[KLEUREN.indexOf(k)]))} pistes voor een hele dag. Met ${v.kleur.kleuren.at(-1)} erbij lukt het wel.` : `Vanaf ${van} lukt ${kl}geen hele dag${zoek.waarom ? `: ${zoek.waarom}` : ''}.`);
+  if (v.lift) zegt.push(`Begin je bij ${v.lift.n}${v.lift.kleuren ? ` en mag ${v.lift.kleuren.at(-1)} erbij` : ''}, dan lukt het ${voorstel.length > 1 ? 'ook' : 'wel'}.${v.lift.ver ? ` Dat is hemelsbreed ${v.lift.ver < 1500 ? `${Math.round(v.lift.ver / 100) * 100} m` : `${Math.round(v.lift.ver / 1000)} km`} van je huis.` : ''}`); if (v.kort) zegt.push(`Een korte dag met ${v.kort.n === 1 ? '1 piste' : `${v.kort.n} pistes`} lukt wel.`);
+  if (!voorstel.length) zegt.push(`Ook ${eigen > 2 ? '' : 'met een kleur erbij of '}vanaf een andere lift lukt het niet. Vraag iets minder, vertrek eerder of kies een andere dag.`);
+  return { ...uit, zegt: [...(zoek.ver ? [`Vanaf je huis vindt de kaart geen weg naar een lift. De dichtstbijzijnde is ${van}.`] : []), ...zegt], voorstel };
+}
+const kortNaam = n => n.split(' - ').length > 2 ? n.split(' - ')[0] : n; // in drie talen achter elkaar: dan de eerste
+// liften waar je over de weg kunt komen: de bekende van dit gebied, en liften met een bushalte erbij. Dichtstbij eerst
+function startLiften({ net, liften, plekken, o }, ll) {
+  const halte = plekken.filter(q => q.c === 'bus'), onder = new Map(); for (const e of net.r) if (e[2] === SOORT.LIFT && !onder.has(e[3])) onder.set(e[3], e[0]);
+  return liften.filter(l => !l.weg && l.naam && !SLEEP.includes(l.soort) && l.soort !== 'loopband' && !(o.alleenOpen && o.lift?.(l.id)?.s === 'd')).filter(l => GB.snel?.includes(l.naam) || halte.some(q => afstand(q.ll, l.c[0]) < 300))
+    .map(l => ({ id: l.id, n: kortNaam(l.naam), ll: l.c[0], k: onder.get(l.id), ver: Math.round(afstand(ll, l.c[0])) })).sort((a, b) => a.ver - b.ver);
+}
+// een keer proberen. zoek staat erbij als het met een andere vraag misschien wel lukt
+function* proef(x) {
   const { net, pd, liften, plekken, so, dag, niet = [] } = x, V = VAART[x.vaart] || VAART.gewoon, w = { ...x.wens, eten: false, dichtbij: false }, eigen = w.max ?? x.o.max ?? 2, max = Math.max(1, x.max ?? eigen), zegt = [], E = einden(net), tempo = x.o.tempo || 1;
-  const o = { ...x.o, dag, max, geenSleep: !!x.o.geenSleep || w.liftNiet.includes('sleeplift') }, open = id => o.alleenOpen && o.piste ? o.piste(id) : null, mis = (t, ruimer) => ({ stops: null, zegt: [...zegt, ...[t].flat()], pistes: [], ...(ruimer && max < 3 ? { ruimer: max + 1 } : {}) });
+  const o = { ...x.o, dag, max, geenSleep: !!x.o.geenSleep || w.liftNiet.includes('sleeplift') }, open = id => o.alleenOpen && o.piste ? o.piste(id) : null, mis = (t, waarom) => ({ stops: null, zegt: waarom == null ? [...zegt, t] : [t], pistes: [], ...(waarom == null ? {} : { zoek: { waarom, ver: !huis && x.thuis?.ll && x.lift == null, knopen: new Set((in_ || []).filter(q => q.sec < 1500).map(q => q.k)), van: huis ? { thuis: true, ll: x.thuis.ll } : lift } }) });
   if (!w.kleuren && eigen < max) w.kleuren = KLEUREN.slice(0, eigen + 1); // onderweg mag het moeilijker, je pistes blijven wat je vroeg
   // onderweg nooit over iets moeilijkers dan gevraagd of iets dat dicht is, ook niet als er dan weinig overblijft
   const q = { ...o, streng: true, geenBus: true, alleenOpen: true, lift: l => o.geenSleep && SLEEP.includes(liften[l].soort) ? { s: 'd' } : o.alleenOpen && o.lift ? o.lift(l) : null, piste: open };
 
   // ---------- het begin: thuis, of anders de eerste lift van dit gebied
-  const l0 = liften.find(l => l.naam === GB.voorbeeld[0] && !l.weg) || liften.find(l => !l.weg && !SLEEP.includes(l.soort)), lift = { t: 'l', id: l0.id, n: l0.naam || LIFTNAAM[l0.soort], ll: [...l0.c[0].slice(0, 2), l0.h0], pauze: 0 }; let huis = x.thuis?.ll ? { thuis: 1, n: 'Thuis', pauze: 0 } : null, t0 = (x.start ?? V.start) * 60, in_, b0;
+  const l0 = x.lift != null && liften[x.lift] && !liften[x.lift].weg ? liften[x.lift] : liften.find(l => l.naam === GB.voorbeeld[0] && !l.weg) || liften.find(l => !l.weg && !SLEEP.includes(l.soort)), alsLift = l => ({ t: 'l', id: l.id, n: l.naam || LIFTNAAM[l.soort], ll: [...l.c[0].slice(0, 2), l.h0], pauze: 0 }); let lift = alsLift(l0), huis = x.thuis?.ll && x.lift == null ? { thuis: 1, n: 'Thuis', pauze: 0 } : null, t0 = (x.start ?? V.start) * 60, in_, b0;
   const begin = function* (ll) { in_ = yield* instap(net, ll, o, t0); b0 = bereik(net, in_, q, { t0, grens: 10800 }); yield; return pd.pistes.filter(p => p.naam && !p.weg && !['d', 'm'].includes(open(p.id)) && E.get(p.id)?.boven.some(k => b0.best[k] < 9000)); };
-  let kan = yield* begin(huis ? x.thuis.ll : lift.ll); if (huis && !kan.length) { const ander = yield* begin(lift.ll); if (ander.length) { zegt.push(`Vanaf je huis vindt de kaart geen weg naar een lift. Deze dag begint daarom bij ${lift.n}.`); huis = null; kan = ander; } }
-  const dicht = o.alleenOpen && liften.filter(l => !l.weg && o.lift?.(l.id)?.s === 'o').length < 8; if (!kan.length) return mis(dicht ? 'Op de laatste skidag was bijna alles dicht. Daar is geen dag van te maken. Kijk ’s ochtends nog een keer.' : `Vanaf ${huis ? 'je huis' : lift.n} is er geen open lift of piste waar je kunt komen${max < 3 ? ` zonder iets moeilijkers dan ${KLEUREN[max]}` : ''}.`, !dicht);
+  let kan = yield* begin(huis ? x.thuis.ll : lift.ll); if (huis && !kan.length && !heeftLift(net, b0)) for (const l of startLiften(x, x.thuis.ll).slice(0, 6)) { // zo ver van een lift af: dan de dichtstbijzijnde waar je wel kunt beginnen
+    lift = alsLift(liften[l.id]); const ander = yield* begin(lift.ll); if (ander.length) { zegt.push(`Vanaf je huis vindt de kaart geen weg naar een lift. Deze dag begint daarom bij ${kortNaam(lift.n)}, ${Math.max(1, Math.round(l.ver / 1000))} km verderop.`); huis = null; kan = ander; break; } }
+  const dicht = o.alleenOpen && (liften.filter(l => !l.weg && o.lift?.(l.id)?.s === 'o').length < 8 || pd.pistes.filter(p => !p.weg && !['d', 'm'].includes(open(p.id))).length < 8); if (!kan.length) return dicht ? mis('Op de laatste skidag was bijna alles dicht. Daar is geen dag van te maken. Kijk ’s ochtends nog een keer.') : mis('', pd.pistes.some(p => p.naam && !p.weg && E.get(p.id)?.boven.some(k => b0.best[k] < 9000)) ? 'er is geen open piste waar je kunt komen' : heeftLift(net, b0) ? `je komt op geen enkele piste zonder iets moeilijkers dan ${KLEUREN[Math.min(max, 2)]}` : o.alleenOpen ? 'er is geen open lift waar je kunt komen' : 'er is geen lift waar je kunt komen');
 
   // ---------- pistes die passen, en als dat er te weinig zijn makkelijkere erbij
   const zoek = (w, aantal) => zoekWens(w, { pd: { ...pd, pistes: kan }, liften, plekken, so, net, o: { ...o, streng: true }, dag, uur: 12, weer: x.weer, druk: x.druk, melding: x.melding, dicht: o.piste ? open : null, mist: x.mist, aantal, diep: aantal, max });
@@ -50,7 +78,7 @@ export function* maken(x) {
   const erbij = (l, vul) => { for (const k of l) { const p = k.p, n = norm(p.naam), er = C.find(c => c.n === n); if (er || k.zonder) continue; let s = Infinity; for (const b of E.get(p.id).boven) s = Math.min(s, b0.best[b] < Infinity ? b0.tijd[b] : Infinity); const m = x.melding?.(p); C.push({ k, p, n, vul, sec: p.len / (TEMPO[p.kleur] || 3.5) * tempo, v: k.punten - (vul ? 24 : 0) - s / 60 * .2 - (o.piste && !open(p.id) ? 10 : 0) - (GEENPISTE.test(p.naam) || p.top - p.dal < 60 && w.lengte !== 'kort' ? 20 : 0) - (m?.s.some(q => SNEEUW[q] < -5 || q === 'dun') ? 12 : 0) - niet.filter(d => d.includes(p.id)).length * 40 }); } };
   erbij(eis.l); const echt = C.length; if (w.kleuren && echt < V.n + 4) { const rest = KLEUREN.slice(0, eigen + 1).filter(k => !w.kleuren.includes(k)); if (rest.length) { erbij(zoek({ ...w, kleuren: rest, max }, V.n + 6).l, true); yield; } }
   const nieuw = C.length; if (w.nieuw && nieuw < V.n + 4) { erbij(zoek({ ...w, nieuw: false }, V.n + 6).l, 'oud'); yield; } // te weinig nieuws in de buurt: dan ook pistes die je al kent
-  const geenDag = () => { zegt.length = 0; return mis(x.laatste && t0 > 13 * 3600 ? 'Dit was de laatste skidag.' : dicht ? 'Er is te weinig open voor een hele dag. Kijk ’s ochtends nog een keer.' : t0 > 13 * 3600 ? 'Je vertrekt te laat om er nog een skidag van te maken. Vertrek eerder of kies een andere dag.' : eigen < 1 ? `Vanaf ${huis ? 'je huis' : lift.n} zijn er te weinig groene pistes voor een hele dag. Tik ook Blauw aan.` : max < 3 ? `Vanaf ${huis ? 'je huis' : lift.n} lukt een hele dag niet zonder een ${EEN[max + 1]} piste onderweg.` : 'Een hele dag lukt zo niet. Vraag iets minder of vertrek eerder.', !dicht && t0 <= 13 * 3600 && eigen > 0); };
+  const geenDag = () => { if (x.laatste && t0 > 13 * 3600 || dicht || t0 > 13 * 3600) zegt.length = 0; return x.laatste && t0 > 13 * 3600 ? mis('Dit was de laatste skidag.') : dicht ? mis('Er is te weinig open voor een hele dag. Kijk ’s ochtends nog een keer.') : t0 > 13 * 3600 ? mis('Je vertrekt te laat om er nog een skidag van te maken. Vertrek eerder of kies een andere dag.') : mis('', ''); };
   if (!C.length) return geenDag();
   C.sort((a, b) => b.v - a.v); C = C.slice(0, KANDIDATEN); const midden = C[Math.min(C.length - 1, 9)].v; for (const c of C) { // 22 is een gewone piste; de reistijd gaat er straks af
     c.waarde = 22 + Math.max(-26, Math.min(30, (c.v - midden) * .8)); const r = hoort(c.p, so?.[c.p.id]); c.zon = w.zon && r ? zonUren(r, dag) : null; const druk = x.weer ? x.druk?.(c.p) ?? null : null; c.sn = r && x.weer ? [10, 12, 14].map(uur => schat({ p: c.p, r, weer: x.weer, dag, uur, druk })) : null; c.soort = soort(c.p, r, dag).zin.replace(/\.$/, ''); }
@@ -95,17 +123,19 @@ export function* maken(x) {
   const zwaar = r => r.stappen.some(y => y.s === SOORT.PISTE && y.m > 60 && KLEUREN.indexOf(typeof y.ref === 'number' ? pd.pistes[y.ref].kleur : pd.vlakken?.[+String(y.ref).slice(1)]?.k) > max || y.s === SOORT.LIFT && o.geenSleep && SLEEP.includes(liften[y.ref].soort));
 
   // ---------- kiezen, echt doorrekenen, en wat niet past eruit
-  let eten = x.eten !== false, klaar = V.klaar, af = null; if (eten && t0 > (EET[1] - 45) * 60) { eten = false; zegt.push('Je vertrekt pas rond het middaguur, dus eten zit er niet in.'); }
+  let eten = x.eten !== false, klaar = V.klaar, af = null, vast = null; if (eten && t0 > (EET[1] - 45) * 60) { eten = false; zegt.push('Je vertrekt pas rond het middaguur, dus eten zit er niet in.'); }
   for (let poging = 0; poging < 9 && !af; poging++) {
     const b = yield* kies(eten, klaar); if (!b) { if (eten && poging < 8) { eten = false; zegt.push('Eten tussen 12:00 en 13:30 paste er niet in. Neem iets mee, of zet er zelf een plek bij.'); continue; } break; }
     const rond = huis || lift, stops = lucht([{ ...rond }, ...b.l.map(stopVan), { ...rond }], b.l, b.wacht), st = stops.map(los), sl = ['b', ...b.l, 'h']; let start = t0;
     if (huis) { const r = net.zoek(st[0].ll, st[1].ll, { ...o, thuisVan: true }, t0), i = r?.stappen.findIndex(s => s.bus) ?? -1, bus = r?.stappen[i]?.bus; yield; if (bus?.vertrek != null && (!bus.elke || bus.eerst) && r.stappen.slice(0, i).every(s => s.s === SOORT.LOPEN)) start = Math.max(t0, Math.floor((bus.vertrek - r.stappen[i].start - 180) / 300) * 300); } // een vaste vertrektijd: niet te vroeg bij de halte staan
     const u = yield* rekenen(net, st, o, start); let fout = u.benen.findIndex(z => !z.r || z.fout && z.fout !== 'laat' || zwaar(z.r)); const e = eten ? b.l.findIndex(s => typeof s === 'string') + 1 : 0;
     if (fout < 0 && e && (u.tijden[e].aan < EET[0] * 60 || u.tijden[e].aan > EET[1] * 60)) fout = e - 1; if (fout >= 0) { weg.add(sl[fout] + '>' + sl[fout + 1]); continue; }
-    const basis = !u.fout && (!u.bussen || (yield* lukken(net, st, o, start))); if (!basis || !(yield* lukken(net, st, o, start + SPELING * 60, basis))) { klaar -= 25; continue; }
+    // met een half uur vertraging moet het ook nog kunnen. Eerst eerder klaar zijn; blijft het op hetzelfde stuk hangen (een bus die maar een keer gaat), dan dat stuk eruit en de dag weer op volle lengte
+    let ver = 0; const past = function* (g) { ver = 0; for (let y = g.next(); ; y = g.next()) { if (y.done) return y.value; ver++; yield; } }, basis = !u.fout && (!u.bussen || (yield* past(lukken(net, st, o, start))));
+    if (!basis || !(yield* past(lukken(net, st, o, start + SPELING * 60, basis)))) { const stuk = u.fout || ver >= sl.length - 1 ? null : sl[ver] + '>' + sl[ver + 1]; if (stuk && stuk === vast) { weg.add(stuk); klaar = V.klaar; vast = null; } else { klaar -= 25; vast = stuk; } continue; }
     af = { stops, u, l: b.l, start };
   }
-  if (!af || af.l.length < 3 && t0 < 11 * 3600) return geenDag();
+  if (!af || af.l.length < (x.kort ? 1 : 3) && t0 < 11 * 3600) return geenDag();
 
   // ---------- waarom deze stops, en wat er niet lukte
   const redenen = {}, pistes = af.l.filter(s => typeof s === 'number'); let voor = null;
@@ -121,5 +151,6 @@ export function* maken(x) {
   else if (pistes.some(i => C[i].vul)) zegt.push(`Er ${echt === 1 ? 'is maar 1 piste' : `zijn maar ${echt} pistes`} in de buurt die ${echt === 1 ? 'past' : 'passen'} bij wat je vraagt. Daarom zitten er makkelijkere bij.`); else if (pistes.length < Math.ceil(V.n / 2)) zegt.push(`Meer dan ${pistes.length === 1 ? '1 piste' : pistes.length + ' pistes'} paste er niet in.`);
   const over = [...new Set(af.u.benen.flatMap(b => net.teZwaar(b.r, eigen)).map(s => net.naam(s.ref) || 'een piste zonder naam'))]; if (w.kleuren && over.length) zegt.push(`Tussen de pistes door ga je ook even over ${over.length > 2 ? `${KLEUREN[Math.min(3, eigen + 1)]}: ${over.slice(0, 2).join(', ')} en meer` : `${KLEUREN[Math.min(3, eigen + 1)]}: ${over.join(' en ')}`}.`);
   const dubbel = niet.length && pistes.filter(i => niet.at(-1).includes(C[i].p.id)).length; if (dubbel && dubbel >= pistes.length * .7) zegt.push('Er is weinig anders dat past, dus deze dag lijkt op de vorige.');
+  if (x.lift != null && x.thuis?.ll) zegt.unshift(`Deze dag begint en eindigt bij ${kortNaam(lift.n)}. Hoe je daar komt staat er niet in.`);
   return { stops: af.stops, redenen, zegt, thuisTip: !x.thuis?.ll, start: Math.round(af.start / 60), max, geenSleep: o.geenSleep, u: af.u, pistes: pistes.map(i => C[i].p.id) };
 }

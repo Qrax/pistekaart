@@ -71,7 +71,7 @@ export function maakBijwerken({ melding, vraag, spoorAan, bezet }) {
     if (tik) zet({ k: 'zoekt' });
     try {
       const reg = await sw.getRegistration(); if (!reg) { if (tik) zet({ k: 'fout' }); return; }
-      await reg.update(); const n = reg.installing || reg.waiting; if (st.k === 'klaar') return;
+      await reg.update(); const n = reg.installing || reg.waiting; await gemist(); if (st.k === 'klaar') return;
       if (!n) { if (st.k !== 'bezig') zet({ k: 'niets' }); return; }
       zet({ k: 'bezig' }); n.addEventListener('statechange', () => { if (n.state === 'redundant' && st.k === 'bezig') zet({ k: 'fout' }); });
     } catch { mislukt(); if (tik) zet(foutK()); }
@@ -85,12 +85,16 @@ export function maakBijwerken({ melding, vraag, spoorAan, bezet }) {
   };
   // de nieuwe service worker nam het over: vanaf de volgende keer laden is alles nieuw
   // niet alleen kijken of er al een was: een pagina die net voor de eerste overname laadde, heeft er geen en zou de volgende versie missen
-  const andere = async () => { try { return (await caches.keys()).some(k => k.startsWith('pistekaart-schil-') && k !== 'pistekaart-schil-' + VERSIE.split(' ')[1]); } catch { return false; } };
-  sw?.addEventListener('controllerchange', async () => { if (had || await andere()) zet({ k: 'klaar' }); had = true; });
+  const ONS = 'pistekaart-schil-' + VERSIE.split(' ')[1], schillen = async () => { try { return (await caches.keys()).filter(k => k.startsWith('pistekaart-schil-')); } catch { return []; } };
+  sw?.addEventListener('controllerchange', async () => { if (had || (await schillen()).some(k => k !== ONS)) zet({ k: 'klaar' }); had = true; });
+  // op een trage telefoon was de overname er soms al voordat we hier luisterden. Dan is onze eigen schil weg en staat er een andere
+  const gemist = async () => { if (!sw?.controller || st.k === 'klaar') return; const l = await schillen(); if (l.length && !l.includes(ONS) && st.k !== 'klaar') zet({ k: 'klaar' }); };
+  // in een ander tabblad op Later getikt: dan hoeft hij hier ook niet meer
+  addEventListener('storage', e => { if (open && open !== 'weg' && e.key === 'pk.updatenee' && nee()[isApp(open) ? 'app' : open] === vandaag(open)) { open = 'weg'; $('#vraag .nee')?.click(); } });
   // een pagina die dagen openstaat, of een app op het beginscherm die nooit opnieuw laadt, zoekt zelf: bij terugkomen en elk uur
   const tik = e => {
     if (document.hidden) return; if (e?.type === 'visibilitychange') rust.appklaar = Date.now() + 1500; // terug van een ander scherm: staat er nog een app klaar, dan nu vragen
-    if (e?.type === 'online' && mis) { laatst = 0; rust.app = rust.vraag = 0; } if (Date.now() - laatst > UUR) zoek(); zeg();
+    if (e?.type === 'online' && mis) { laatst = 0; rust.app = rust.vraag = 0; } if (Date.now() - laatst > UUR) zoek(); else gemist(); zeg();
   };
   document.addEventListener('visibilitychange', tik); addEventListener('pageshow', e => { if (e.persisted) tik(); }); addEventListener('online', tik); setInterval(tik, 180000);
 
@@ -102,5 +106,5 @@ export function maakBijwerken({ melding, vraag, spoorAan, bezet }) {
       na = stil > Date.now(); zet({ k: 'app', eigen: true, heb: st.k === 'appklaar' }); if (!na) A.haalApp();
     },
   };
-  return { DOE, rij, gestart: () => { A?.gestart(); if (A) setTimeout(() => zoek(), 4000); }, mislukt: () => A?.mislukt(), sluitZo: () => st.k === 'installeert' };
+  return { DOE, rij, gestart: () => { A?.gestart(); if (A) setTimeout(() => zoek(), 4000); else for (const s of [0, 10, 40]) setTimeout(gemist, s * 1000); }, mislukt: () => A?.mislukt(), sluitZo: () => st.k === 'installeert' };
 }

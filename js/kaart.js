@@ -5,13 +5,18 @@ import { kaartBeelden } from './iconen.js';
 import { volgThema } from './thema.js';
 import { breedteVan, pijlen, vloeiend } from './stijlen.js';
 
-const { PMTiles, FetchSource } = window.pmtiles;
+const { PMTiles, FetchSource, EtagMismatch } = window.pmtiles;
 
 // Een pmtiles-bestand: uit de opslag als het er helemaal staat, anders stukje voor stukje van het net.
 class Bron {
   constructor(url, blob) { this.url = url; this.blob = blob; this.net = blob ? null : new FetchSource(url); }
   getKey() { return this.url; }
-  async getBytes(o, l, sig, etag) { return this.blob ? { data: await this.blob.slice(o, o + l).arrayBuffer() } : this.net.getBytes(o, l, sig, etag); }
+  // GitHub Pages geeft hetzelfde bestand vanaf twee servers, met elk een eigen etag (tijd-grootte), soms om en om. Alleen de grootte telt dus, anders vallen er tegels weg
+  async getBytes(o, l, sig, etag) {
+    if (this.blob) return { data: await this.blob.slice(o, o + l).arrayBuffer() };
+    const r = await this.net.getBytes(o, l, sig), e = r.etag?.replace(/"/g, '').split('-').at(-1); if (etag && e && e !== etag) { this.net.mustReload = true; throw new EtagMismatch('ander bestand'); }
+    return { ...r, etag: e };
+  }
 }
 const pakken = {};
 export function zetPak(naam, url, blob) { pakken[naam] = new PMTiles(new Bron(new URL(url, location.href).href, blob)); }
@@ -19,6 +24,8 @@ export function zetPak(naam, url, blob) { pakken[naam] = new PMTiles(new Bron(ne
 const stuk = new Set(); async function tegelUit(n, z, x, y, sein) {
   const p = pakken[n]; try { return await p.getZxy(z, x, y, sein); } catch (e) { if (!sein?.aborted) { if (pakken[n] === p) pakken[n] = new PMTiles(p.source); stuk.add(n); } throw e; }
 }
+// is dit pak nu te lezen? navigator.onLine zegt ook ja bij bereik zonder echt internet
+export const leesbaar = n => pakken[n].getHeader().then(() => true, () => { pakken[n] = new PMTiles(pakken[n].source); stuk.add(n); return false; });
 // er is weer internet: haal op wat mislukte
 export function herstel(map) {
   if (!stuk.size) return; const l = [...stuk]; stuk.clear(); for (const [id, s] of Object.entries(map.getStyle().sources)) if (l.some(n => s.tiles?.[0]?.startsWith(`pak://${n}/`))) map.refreshTiles(id);
@@ -63,7 +70,7 @@ const punt = (c, p, id) => ({ type: 'Feature', id, properties: p, geometry: { ty
 const Z = (...s) => ['interpolate', ['exponential', 1.5], ['zoom'], ...s];
 const kleurExpr = ['match', ['get', 'k'], ...Object.entries(KLEUR).filter(([k]) => k !== 'geen').flat(), KLEUR.geen];
 
-export async function maakKaart(el, D, start) {
+export async function maakKaart(el, start) {
   const f = u => new URL(u, location.href).href;
   const map = new ml.Map({
     container: el, center: start.c, zoom: start.z, bearing: start.b || 0, pitch: start.p || 0, minZoom: 9.4, maxZoom: 17.4, maxPitch: 74,
@@ -100,7 +107,9 @@ export async function maakKaart(el, D, start) {
     },
   });
   map.touchZoomRotate.enableRotation(); map.touchPitch.enable();
-  await new Promise((ok, mis) => { map.once('load', ok); map.once('error', e => console.warn('kaart', e.error?.message)); setTimeout(ok, 9000); });
+  map.once('error', e => console.warn('kaart', e.error?.message)); map.sinds_ = performance.now(); map.begin_ = [];
+  // niet op de tegels wachten: de pistes gaan er meteen bij, dan tekent de kaart alles in een keer. Wanneer het te zien is zegt eersteBeeld
+  await new Promise(ok => { if (map.isStyleLoaded()) return ok(); map.once('style.load', ok); setTimeout(ok, 9000); });
   await kaartBeelden(map);
 
   const src = (id, d, o = {}) => map.addSource(id, { type: 'geojson', data: d, ...o });
@@ -173,6 +182,12 @@ export async function maakKaart(el, D, start) {
   return map;
 }
 
+// het reliëf, de pistes en de liften staan in beeld; wegen, namen en symbolen komen er vlak daarna bij. Duurt het langer dan 9 seconden, dan gaat de kaart toch open
+export const eersteBeeld = map => new Promise(ok => {
+  const bij = ['render', 'sourcedata', 'idle'], klaar = () => { clearTimeout(t); for (const e of bij) map.off(e, kijk); ok(); }, kijk = () => { if (['relief', 'pistes', 'liften'].every(b => map.isSourceLoaded(b))) klaar(); }, t = setTimeout(klaar, Math.max(0, 9000 - (performance.now() - map.sinds_)));
+  for (const e of bij) map.on(e, kijk); map.triggerRepaint();
+});
+
 // de winterkaart of de luchtfoto; op de foto staan huizen, bossen en water al
 export function zetSatelliet(map, aan) {
   for (const l of ['sat15', 'sat16']) map.setLayoutProperty(l, 'visibility', aan ? 'visible' : 'none');
@@ -191,13 +206,16 @@ export function vul(map, D, stand, F) {
     if (p.naam) fn.push(lijn(c, { n: p.naam, k, s }));
     if (F.vlak) for (const v of w.v) fv.push(lijn(v, { p: p.id }));
   });
-  map.getSource('pistes').setData(fc(fw)); map.getSource('baan').setData(fc(fh)); if (mooi || map.zacht_) map.getSource('zacht').setData(fc(mooi ? fw : [])); map.zacht_ = mooi; map.getSource('namen').setData(fc(fn)); map.getSource('vlak').setData(fc(fv));
+  // bij het openen eerst de pistes en de liften; de rest gaat naar de kaart zodra die in beeld staan (naHetBegin). Daarna gaat alles meteen
+  const straks = f => map.begin_ ? map.begin_.push(f) : f();
+  map.getSource('pistes').setData(fc(fw)); straks(() => { map.getSource('baan').setData(fc(fh)); if (mooi || map.zacht_) map.getSource('zacht').setData(fc(mooi ? fw : [])); map.zacht_ = mooi; map.getSource('namen').setData(fc(fn)); map.getSource('vlak').setData(fc(fv)); });
   map.getSource('vlakken').setData(fc(D.pd.vlakken.filter(v => !v.weg && F.kleur[v.k || 'geen'] !== false).map(v => ({ type: 'Feature', properties: { k: v.k || 'geen', s: v.p != null ? stand.piste(v.p) || '' : '' }, geometry: { type: 'Polygon', coordinates: [v.c] } }))));
   map.setLayoutProperty('n-teken', 'visibility', F.vorm ? 'visible' : 'none');
   const li = D.liften.filter(l => !l.weg && !(F.alleenOpen && stand.lift(l.id)?.s === 'd') && !(F.geenSleep && (l.soort === 'sleeplift' || l.soort === 'touwlift')));
   const ls = l => stand.lift(l.id)?.s === 'd' ? 'd' : '';
   map.getSource('liften').setData(fc(li.map(l => lijn(l.c, { l: l.id, n: l.naam || '', s: ls(l) }, l.id))));
   map.getSource('liftpunt').setData(fc(li.flatMap(l => { const p = { l: l.id, t: l.soort, s: ls(l) }; return l.beide || l.len > 1500 ? [punt(l.c[0], p), punt(l.c.at(-1), p)] : [punt(l.c[0], p)]; })));
-  map.getSource('plekken').setData(fc(D.plekken.map((q, i) => ({ q, i })).filter(({ q }) => !q.weg && (['top', 'plaats', 'col'].includes(q.c) || F.plek[q.c])).map(({ q, i }) => punt(q.ll, { i, c: q.c, n: q.n || '', h: q.h, s: q.s || '', piste: q.piste || 0 }))));
+  const pl = D.plekken.map((q, i) => ({ q, i })).filter(({ q }) => !q.weg && (['top', 'plaats', 'col'].includes(q.c) || F.plek[q.c])).map(({ q, i }) => punt(q.ll, { i, c: q.c, n: q.n || '', h: q.h, s: q.s || '', piste: q.piste || 0 })); straks(() => map.getSource('plekken').setData(fc(pl)));
 }
+export async function naHetBegin(map) { for (const f of map.begin_ || []) { f(); await new Promise(ok => setTimeout(ok)); } map.begin_ = null; } // komt er intussen een nieuwe stand, dan sluit die achteraan aan
 export { ml, fc, lijn, punt };

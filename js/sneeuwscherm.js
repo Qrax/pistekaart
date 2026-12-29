@@ -9,7 +9,7 @@ import { MELD, MELDNAAM, MELD_OUD, schat, soort, hoort, momenten, hobbelTekst, s
 const KL = { hard: '#0fb0d0', zacht: '#96551f', hobbelig: '#f0389a' }, KL_D = { hard: '#39d3f0', zacht: '#d8a06a', hobbelig: '#ff62b2' }, GROEP3 = { hard: 'hard', ijzig: 'hard', zacht: 'zacht', papperig: 'zacht', hobbelig: 'hobbelig' }, LEG = [['hard', 'Hard of ijzig'], ['zacht', 'Zacht of papperig'], ['hobbelig', 'Hobbelig of grote kans op hobbels']];
 const WEER_OUD = 24 * 3600e3; // een verwachting van langer geleden is geen basis voor een schatting
 
-export function maakSneeuw({ $, D, S, F, map, stand, melding, schakel, pnaam, avond, bladOp, fc, punt, toonFilter }) {
+export function maakSneeuw({ begin, $, D, S, F, map, stand, melding, schakel, pnaam, avond, bladOp, fc, punt, toonFilter }) {
   let SO = null, naarId = new Map(); const uur = () => nuSec() / 3600, vandaag = () => dag(new Date());
 
   // ---------- meldingen: eerst op de telefoon, dan naar de groep. 'vuil' = nog niet verstuurd, 'ik' = als wie
@@ -86,7 +86,7 @@ export function maakSneeuw({ $, D, S, F, map, stand, melding, schakel, pnaam, av
 
   addEventListener('pkbewaar', e => { if (['weer', 'stand', 'filter'].includes(e.detail)) setTimeout(() => { vers(); verf(); }, 0); }); addEventListener('online', stuur); G.naar.push(() => { vers(); verf(); stuur(); });
   setInterval(() => { if (!document.hidden) { vers(); verf(); stuur(); } }, 60000);
-  haalData('soort').then(j => { SO = j?.pistes || Object.keys(j || {}).length ? j : null; naarId = new Map(D.pd.pistes.filter(p => !p.weg && p.w?.length).map(p => [sleutelVan(p, D.pd.wegen), p.id])); vers(); verf(); stuur(); }).catch(() => {});
+  Promise.resolve(begin).then(() => haalData('soort')).then(j => { SO = j?.pistes || Object.keys(j || {}).length ? j : null; naarId = new Map(D.pd.pistes.filter(p => !p.weg && p.w?.length).map(p => [sleutelVan(p, D.pd.wegen), p.id])); vers(); verf(); stuur(); }).catch(() => {});
   // voor js/wensscherm.js: wat we van de piste weten, hoe druk hij ongeveer is en wat de groep er vandaag van zei
   const wens = { so: () => SO, druk: p => stand.vanVandaag && SO ? drukte(p.id, SO, D.pd.pistes, D.liften, open) : null, melding: () => { const l = lijst().sort((a, b) => b.t - a.t); return p => { if (!l.length) return null; const s = sleutelVan(p, D.pd.wegen); return l.find(m => m.p === s) || null; }; } };
   return { blok, route, laagRij, wens, DOE: { snmeld: (id, w) => tik(+id, w), snlaag: () => { F.sneeuw = !F.sneeuw; bewaar('filter', F); verf(); toonFilter(); } } };

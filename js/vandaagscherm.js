@@ -20,7 +20,7 @@ const GOED = { vers: 12, goed: 8, zacht: 2, hard: -6, hobbelig: -6, papperig: -1
 const BIJPAD = /^(?:acc[eè]s|liaison|retour|jonction|raccord|traverse|variante|chemin)\b/i; // stukken om ergens te komen, geen pistes om voor te gaan
 
 export function maakVandaag(x) {
-  const { $, D, S, R, net, stand, toon, tabAan, schakel, tip, bord, vak, pnaam, kmu, samen, sneeuw, wens, opties, routeModus, bladOp } = x;
+  const { $, D, S, R, net, stand, toon, tabAan, schakel, tip, bord, vak, pnaam, kmu, samen, sneeuw, wens, mist, opties, routeModus, bladOp } = x;
   let wil = null, U = {}, beurt = 0, was = {}, tm = 0, geraakt = false, weg = 0, linkT = 0;
   const vandaag = () => dag(new Date()), nu = () => { const v = vandaag(), sec = nuSec(); return { v, sec, ...welkeDag(v, sec, wil) }; };
   const noem = d => { const v = vandaag(); return d === v ? 'vandaag' : d === dagErbij(v, -1) ? 'gisteren' : 'op ' + datum(new Date(d + 'T12:00')); };
@@ -38,7 +38,7 @@ export function maakVandaag(x) {
     } l.push(cijfer('Zon', ...zonWoord(zon)));
     const t = w && new Date(w.t), lk = { hoogte, deel: (min - z.op) / (z.onder - z.op), wolk: w?.wolk, naam: w?.naam }, { licht, dek } = luchtSoort(lk), los = w && w.verloop && !norm(w.verloop.zin).includes(norm(w.naam)) ? w.naam.toLowerCase() + ' ' : '';
     return `<div class="vd-lucht lu-k ${licht} ${dek}"><div class="vd-b">${lucht(lk)}<h2>${n.morgen ? 'Morgen' : 'Vandaag'}</h2><span>${groot(datum(new Date(n.dag + 'T12:00')))}</span>
-      ${w ? `<b class="vd-g cijfer">${graad(w.boven)}</b><strong>${w.verloop?.zin || w.naam}</strong><span>${n.morgen ? 'Om 12 uur' : 'Nu'} ${los}op ${hoog} m, dorp\u00a0${graad(w.dal)}</span>` : `<strong class="vd-geen">${S.weer ? 'Het weerbericht is te oud' : 'Geen weerbericht'}</strong><span>Daar is internet voor nodig.</span>`}</div>
+      ${w ? `<b class="vd-g cijfer">${graad(w.boven)}</b><strong>${(w.verloop?.zin || w.naam).replace(/’s /g, '’s\u00a0')}</strong><span>${n.morgen ? 'Om 12 uur' : 'Nu'} ${los}op ${hoog} m, dorp\u00a0${graad(w.dal)}</span>` : `<strong class="vd-geen">${S.weer ? 'Het weerbericht is te oud' : 'Geen weerbericht'}</strong><span>Daar is internet voor nodig.</span>`}</div>
       <div class="vd-v"><div class="vd-c">${l.join('')}</div>${w ? `<small>Weerbericht van ${dag(t) === n.v ? klok(t) : datum(t)}${w.oud ? ', dus verouderd' : ''}</small>` : ''}</div></div>`;
   }
 
@@ -121,7 +121,7 @@ export function maakVandaag(x) {
   // ---------- het blad
   function lijst(n, w) {
     const hard = w && (w.top ?? w.vlagen) >= HARD ? tip(`Vlagen tot ${Math.max(w.top ?? 0, n.morgen ? 0 : w.vlagen)} km/u boven. Bij harde wind gaan liften dicht.`, '', 'wind') : '';
-    return `${hard}${lawineTip()}${groep([openRij(n), heenRij(n), terugRij(n)])}${planBlok(n)}${mooiBlok(n)}${groep([groepRij(n), dagRij(n)])}<div class="groep">${schakel('vdauto', haal('vdauto', true), '’s Ochtends vanzelf open', { uitleg: 'Een keer per dag, tussen 06:00 en 10:30' })}</div>`;
+    return `${hard}${lawineTip()}${groep([openRij(n), mist.rij(n.dag), heenRij(n), terugRij(n)])}${planBlok(n)}${mooiBlok(n)}${groep([groepRij(n), dagRij(n)])}<div class="groep">${x.harry()}${schakel('vdauto', haal('vdauto', true), '’s Ochtends vanzelf open', { uitleg: 'Een keer per dag, tussen 06:00 en 10:30' })}</div>`;
   }
   // alleen vervangen wat anders is: anders springen de wolken en leest een schermlezer alles opnieuw voor
   const zet = (id, h) => { if (was[id] === h) return; was[id] = h; const e = $(id); if (e) e.innerHTML = h; };
@@ -129,11 +129,11 @@ export function maakVandaag(x) {
   let luchtT = 0; const luchtGaat = aan => { clearTimeout(luchtT); $('#vdkop')?.classList.toggle('stil', !aan); if (aan) luchtT = setTimeout(() => luchtGaat(false), 40000); }, kijkt = new IntersectionObserver(l => luchtGaat(l.at(-1).isIntersecting));
   function toonVandaag(morgen) {
     wil = morgen ? 'morgen' : null; const n = nu(), w = weer(n); if (!n.morgen && n.sec >= VAN) bewaar('vdgezien', n.v); S.terug = null; x.klein(); tabAan('kaart'); was = { '#vdkop': kop(n, w), '#vdlijst': lijst(n, w) };
-    toon(`<div id="vdkop">${was['#vdkop']}</div><div id="vdlijst">${was['#vdlijst']}</div>`, { id: 'vandaag', vol: true }); kijkt.disconnect(); kijkt.observe($('#vdkop')); x.haalWeer(); x.groepVers(); setTimeout(() => { if (bladOp() === 'vandaag') reken(nu()); }, 420); // eerst het blad rustig omhoog
+    toon(`<div id="vdkop">${was['#vdkop']}</div><div id="vdlijst">${was['#vdlijst']}</div>`, { id: 'vandaag', vol: true }); kijkt.disconnect(); kijkt.observe($('#vdkop')); x.haalWeer(); mist.haal(); x.groepVers(); setTimeout(() => { if (bladOp() === 'vandaag') reken(nu()); }, 420); // eerst het blad rustig omhoog
   }
   function vers() { if (bladOp() !== 'vandaag') return; const n = nu(), w = weer(n); zet('#vdkop', kop(n, w)); zet('#vdlijst', lijst(n, w)); reken(n); }
   const straks = () => { clearTimeout(tm); tm = setTimeout(vers, 150); }; // er komt vaak een paar dingen tegelijk binnen
-  addEventListener('pkbewaar', e => { if (['weer', 'stand', 'plannen', 'groepstand', 'thuis', 'dagsom'].includes(e.detail)) straks(); }); setInterval(() => { if (!document.hidden) vers(); }, 60000); G.naar.push(straks);
+  addEventListener('pkbewaar', e => { if (['weer', 'mist', 'stand', 'plannen', 'groepstand', 'thuis', 'dagsom'].includes(e.detail)) straks(); }); setInterval(() => { if (!document.hidden) vers(); }, 60000); G.naar.push(straks);
 
   // ---------- vanzelf open, een keer per dag. Staat er een melding, alarm of vraag in beeld, dan wachten we tot die weg is; raak je de kaart al aan, dan storen we niet
   const zie = s => { const e = $(s); return !!e && !e.hidden; };

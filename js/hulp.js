@@ -15,6 +15,8 @@ export const klok = d => deel(d, { hour: '2-digit', minute: '2-digit' });
 export const dag = d => vorm('en-CA', {}).format(d);
 export const datum = d => deel(d, { weekday: 'long', day: 'numeric', month: 'long' });
 export const nuSec = (d = new Date()) => { const [h, m, s] = vorm('en-GB', UREN).format(d).split(':').map(Number); return h * 3600 + m * 60 + s; };
+// hoeveel seconden de klok in het skigebied voorloopt op UTC. Alle gebieden, ook Sella Ronda, hebben dezelfde klok als Parijs
+export const zone = s => { const v = nuSec(new Date(s * 1000)) - (s % 86400 + 86400) % 86400; return Math.round(((v + 129600) % 86400 - 43200) / 900) * 900; };
 export const minNaarTijd = m => { m = Math.round(m); return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
 export const bewaar = (k, v, gebied) => { let ok = true; try { localStorage.setItem(sleutel(k, gebied), JSON.stringify(v)); } catch { ok = false; globalThis.dispatchEvent?.(new CustomEvent('pkvol', { detail: k })); } globalThis.dispatchEvent?.(new CustomEvent('pkbewaar', { detail: k })); return ok; };
 export const haal = (k, d, gebied) => { try { const v = localStorage.getItem(sleutel(k, gebied)); if (v == null) return d; const w = JSON.parse(v); return d && typeof d === 'object' && (!w || typeof w !== 'object' || Array.isArray(w) !== Array.isArray(d)) ? d : w; /* een beschadigd veld telt als leeg, anders start de kaart niet */ } catch { return d; } };

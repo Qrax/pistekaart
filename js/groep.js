@@ -159,7 +159,7 @@ export function stuurKopie() {
 }
 export const samenvoegen = {
   weg: (a, b) => { const u = { ...a }; for (const [k, t] of Object.entries(b)) if (Math.abs(t) > Math.abs(u[k] || 0)) u[k] = t; return kort(u); },
-  daggebied: (a, b) => ({ ...b, ...a }), dagbron: (a, b) => ({ ...b, ...a }), dagnotitie: (a, b) => ({ ...b, ...a }), lifttijd: (a, b) => ({ ...b, ...a }), gereden: (a, b) => [...new Set([...a, ...b])], dagsom: (a, b) => Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map(d => [d, (a[d]?.daal || 0) >= (b[d]?.daal || 0) ? a[d] || b[d] : b[d]])),
+  daggebied: (a, b) => ({ ...b, ...a }), dagook: (a, b) => Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map(d => [d, [...new Set([...(a[d] || []), ...(b[d] || [])])]])), dagbron: (a, b) => ({ ...b, ...a }), dagnotitie: (a, b) => ({ ...b, ...a }), lifttijd: (a, b) => ({ ...b, ...a }), gereden: (a, b) => [...new Set([...a, ...b])], dagsom: (a, b) => Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map(d => [d, (a[d]?.daal || 0) >= (b[d]?.daal || 0) ? a[d] || b[d] : b[d]])),
   punten: (a, b) => [...a, ...b.filter(p => !a.some(q => q.naam === p.naam && Math.abs(q.ll[0] - p.ll[0]) + Math.abs(q.ll[1] - p.ll[1]) < 1e-4))], favoriet: (a, b) => [...a, ...b.filter(p => !a.some(q => q.t === p.t && q.id === p.id))], plannen: (a, b) => [...a, ...b.filter(p => !a.some(q => q.id === p.id))],
 };
 // een ander tabblad logde in, wisselde of maakte een groep: neem dat over in plaats van het later te overschrijven

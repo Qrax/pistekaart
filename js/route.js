@@ -25,8 +25,8 @@ export class Net {
     this.ankers = []; this.anker.forEach((p, k) => { if (p) this.ankers.push(k); }); this.bijK = new Map(); this.bijH = new Map(); this.nep = new Map(); return this;
   }
   // haltes bij een knoop en knopen bij een halte, binnen 900 m over straat
-  haltesBij(k) { let l = this.bijK.get(k); if (!l) { const B = this.bus, b = B.weg.vanaf(this.anker[k], 900); this.bijK.set(k, l = B.haltes.map((_, h) => { const q = B.prikken[h] && B.weg.tot(b, B.prikken[h]); return q && q.m <= 900 ? { h, ...q, b } : null; }).filter(Boolean)); } return l; }
-  knopenBij(h) { let l = this.bijH.get(h); if (!l) { const B = this.bus, p = B.prikken[h], b = p && B.weg.vanaf(p, 900); this.bijH.set(h, l = b ? this.ankers.map(k => { const q = afstand(this.k[k], B.haltes[h].slice(1, 3)) < 1100 && B.weg.tot(b, this.anker[k]); return q && q.m <= 900 ? { k, ...q, b } : null; }).filter(Boolean) : []); } return l; }
+  haltesBij(k) { let l = this.bijK.get(k); if (!l) { const B = this.bus, b = B.weg.vanaf(this.anker[k], 900), [X, Y] = this.k[k]; this.bijK.set(k, l = B.haltes.map((x, h) => { const q = Math.abs(x[1] - X) * KX < 1300 && Math.abs(x[2] - Y) * KY < 1300 && B.prikken[h] && B.weg.tot(b, B.prikken[h]); return q && q.m <= 900 ? { h, ...q, b } : null; }).filter(Boolean)); } return l; }
+  knopenBij(h) { let l = this.bijH.get(h); if (!l) { const B = this.bus, p = B.prikken[h], b = p && B.weg.vanaf(p, 900), [, X, Y] = B.haltes[h]; this.bijH.set(h, l = b ? this.ankers.map(k => { const q = Math.abs(this.k[k][1] - Y) * KY < 1100 && Math.hypot((this.k[k][0] - X) * KX, (this.k[k][1] - Y) * KY) < 1100 && B.weg.tot(b, this.anker[k]); return q && q.m <= 900 ? { k, ...q, b } : null; }).filter(Boolean) : []); } return l; }
   // in het dorp: niet op of vlak bij een piste of lift, wel bij een straat
   // thuis: daar vertrek je altijd over straat, ook als je huis naast een piste staat
   inDorp(pt, thuis = false) { return !!this.bus && !!this.bus.weg.prik(pt, 150) && (thuis || !this.k.some(q => afstand(q, pt) < 45) && !this.bijPiste(pt, 70)); }
@@ -69,6 +69,16 @@ export class Net {
         }
       }
     }
+    return l;
+  }
+
+  // Van en naar huis in een gebied zonder stratenkaart: dan telt ook een lift tot 1200 m verderop, zolang het lopen niet te steil is.
+  // De hoogte van je huis is dan die van het dichtstbijzijnde punt van het net
+  thuisRond(pt, heen, o = null) {
+    const straal = heen ? 350 : 260; if (this.bus || !this.h) return this.rond(pt, straal, heen, o);
+    let b = 0, d = Infinity; this.k.forEach((q, k) => { const m = afstand(q, pt); if (m < d) { d = m; b = k; } }); const h = pt[2] ?? this.h[b], l = this.rond([pt[0], pt[1], h], straal, heen, o), er = new Set(l.map(q => q.k));
+    this.onderaan ||= [...new Set(this.r.filter(e => e[2] === SOORT.LIFT).map(e => e[0]))];
+    for (const k of this.onderaan) { const m = afstand(this.k[k], pt), dh = this.h[k] - h; if (m > straal && m <= 1200 && !er.has(k) && Math.abs(dh) <= Math.max(12, m * .15)) l.push({ k, m, sec: m / .75 + 40 + Math.max(0, heen ? dh : -dh) * 6 }); }
     return l;
   }
 
@@ -134,11 +144,12 @@ export class Net {
   reken(van, naar, o, t0 = null, x = null) {
     const n = this.k.length, B = x && this.bus, N = n + 1 + (B ? B.haltes.length : 0), best = new Float64Array(N).fill(Infinity), tijd = new Float64Array(N), terug = new Int32Array(N).fill(-1), via = new Array(N);
     if (x) { van = B.metHoogte(van); naar = B.metHoogte(naar); }
-    let S = this.rond(van, 350, true, o), E = this.rond(naar, 260, false); const opStraat = x && this.straat(van, naar, x, S, E); if (x) { S = opStraat.S; E = opStraat.E; }
+    const w = o.bewaar || {}; // bij het zoeken naar de laatste lift of bus is dit elke keer hetzelfde
+    let S = w.S ||= o.thuisVan ? this.thuisRond(van, true, o) : this.rond(van, 350, true, o), E = w.E ||= o.thuisNaar ? this.thuisRond(naar, false) : this.rond(naar, 260, false); const opStraat = x && this.straat(van, naar, x, S, E); if (x) { S = opStraat.S; E = opStraat.E; }
     const D = new Map(E.map(q => [q.k, q]));
-    const h = [];
-    const push = (c, k) => { let i = h.push([c, k]) - 1; while (i) { const p = (i - 1) >> 1; if (h[p][0] <= h[i][0]) break; [h[p], h[i]] = [h[i], h[p]]; i = p; } };
-    const pop = () => { const r = h[0], l = h.pop(); if (h.length) { h[0] = l; let i = 0; for (;;) { let a = 2 * i + 1; if (a >= h.length) break; if (a + 1 < h.length && h[a + 1][0] < h[a][0]) a++; if (h[i][0] <= h[a][0]) break; [h[a], h[i]] = [h[i], h[a]]; i = a; } } return r; };
+    const hc = [], hk = []; // de wachtrij: kosten en knopen, in twee rijen getallen
+    const push = (c, k) => { let i = hc.length; hc.push(c); hk.push(k); while (i) { const p = (i - 1) >> 1; if (hc[p] <= c) break; hc[i] = hc[p]; hk[i] = hk[p]; i = p; } hc[i] = c; hk[i] = k; };
+    const zak = () => { const c = hc.pop(), k = hk.pop(), n = hc.length; if (!n) return; let i = 0; for (;;) { let a = 2 * i + 1; if (a >= n) break; if (a + 1 < n && hc[a + 1] < hc[a]) a++; if (c <= hc[a]) break; hc[i] = hc[a]; hk[i] = hk[a]; i = a; } hc[i] = c; hk[i] = k; };
     const start = new Map();
     // te voet direct naar het doel als dat dichtbij is
     const direct = afstand(van, naar);
@@ -146,21 +157,23 @@ export class Net {
     for (const s of S) { const c = s.sec * (s.via ? 1 : 1.3); if (c < best[s.k]) { best[s.k] = c; tijd[s.k] = s.sec; start.set(s.k, s); terug[s.k] = -1; push(c, s.k); } }
     const erbij = (k, van_, c, sec, stap) => { if (c < best[k] - 1e-6) { best[k] = c; tijd[k] = tijd[van_] + sec; terug[k] = van_; via[k] = stap; start.delete(k); push(c, k); } };
     if (opStraat?.direct && opStraat.direct.sec * 1.3 < best[n]) { best[n] = opStraat.direct.sec * 1.3; tijd[n] = opStraat.direct.sec; terug[n] = -3; push(best[n], n); }
+    const beter = (k, c) => c < best[k] - 1e-6; // eerst kijken, dan pas de stap maken: bijna alles valt af
     const loop = (q, terugweg) => ({ s: SOORT.LOPEN, ref: null, m: q.m, sec: q.sec, daal: 0, klim: 0, vlak: 0, weg: true, get c() { return B.weg.pad(q.b, terugweg, q.via); } });
-    while (h.length) {
-      const [c, k] = pop();
+    while (hc.length) {
+      const c = hc[0], k = hk[0]; zak();
       if (c > best[k]) continue;
       if (k === n) break;
       if (k > n) { // op een halte: lopen naar het doel, instappen, overstappen of naar een lift of piste lopen
         const a = k - n - 1, z = opStraat.uit.get(a), t = t0 == null ? null : t0 + tijd[k], vers = !start.has(k) && via[k]?.s === SOORT.BUS;
         if (z) erbij(n, k, c + z.sec * 1.3, z.sec, z);
-        if (vers) for (const q of B.over(a)) erbij(n + 1 + q.h, k, c + q.sec * 1.3, q.sec, loop(q, B.prikken[q.h]));
-        if (vers) for (const q of this.knopenBij(a)) erbij(q.k, k, c + q.sec * 1.3, q.sec, loop(q, this.anker[q.k]));
+        if (vers) for (const q of B.over(a)) if (beter(n + 1 + q.h, c + q.sec * 1.3)) erbij(n + 1 + q.h, k, c + q.sec * 1.3, q.sec, loop(q, B.prikken[q.h]));
+        if (vers) for (const q of this.knopenBij(a)) if (beter(q.k, c + q.sec * 1.3)) erbij(q.k, k, c + q.sec * 1.3, q.sec, loop(q, this.anker[q.k]));
+        let ski = false; if (!o.geenBus) for (let q = k; terug[q] >= 0;) { q = terug[q]; if (q < n) { ski = true; break; } }
         if (!o.geenBus) for (const [pi, i] of B.bijHalte[a]) {
           const p = B.p[pi], v = B.volgende(pi, i, t, x.dag, o.ruim ? 300 : vers && via[k].v.elke ? 240 : 60, o.ruim); if (!v) continue; // na een bus zonder vaste tijd wat meer speling
           // de eerste bus van huis en de laatste naar huis tellen gewoon mee, een bus halverwege je skidag alleen als het echt moet
-          let q = k, ski = false; while (terug[q] >= 0) { q = terug[q]; if (q < n) { ski = true; break; } } const boete = (!ski ? 120 : x.Z ? 300 : 800) + (p.let ? 300 : 0);
-          for (let j = i + 1; j < p.h.length; j++) if (!p.geenUit?.includes(j)) { const sec = v.wacht + (p.t[j] - p.t[i]) * 60; erbij(n + 1 + p.h[j], k, c + sec + boete, sec, { s: SOORT.BUS, pi, i, j, v, sec }); }
+          const boete = (!ski ? 120 : x.Z ? 300 : 800) + (p.let ? 300 : 0);
+          for (let j = i + 1; j < p.h.length; j++) if (!p.geenUit?.includes(j)) { const sec = v.wacht + (p.t[j] - p.t[i]) * 60; if (beter(n + 1 + p.h[j], c + sec + boete)) erbij(n + 1 + p.h[j], k, c + sec + boete, sec, { s: SOORT.BUS, pi, i, j, v, sec }); }
         }
         continue;
       }
@@ -173,7 +186,7 @@ export class Net {
         const cc = c + q.sec + q.boete;
         if (cc < best[e[1]] - 1e-6) { best[e[1]] = cc; tijd[e[1]] = tijd[k] + q.sec; terug[e[1]] = k; via[e[1]] = ri; start.delete(e[1]); push(cc, e[1]); }
       }
-      if (x && this.anker[k] && !(via[k]?.s === SOORT.LOPEN) && !start.get(k)?.weg) for (const q of this.haltesBij(k)) erbij(n + 1 + q.h, k, c + q.sec * 1.3, q.sec, loop(q, B.prikken[q.h]));
+      if (x && this.anker[k] && !(via[k]?.s === SOORT.LOPEN) && !start.get(k)?.weg) for (const q of this.haltesBij(k)) if (beter(n + 1 + q.h, c + q.sec * 1.3)) erbij(n + 1 + q.h, k, c + q.sec * 1.3, q.sec, loop(q, B.prikken[q.h]));
     }
     if (!isFinite(best[n])) return null;
     const pad = []; let k = terug[n];
@@ -269,7 +282,7 @@ export class Net {
   // (daarna gaan de pistes dicht) en geen omweg die veel langer duurt dan de gewone route.
   uiterlijk(van, naar, o, t0) {
     const met = this.zoek(van, naar, o, t0); if (met?.streng) o = { ...o, streng: true }; if (met?.dorp) return this.uiterlijkBus(van, naar, o, t0, met);
-    const p = { ...o, eindOnbekend: o.eindOnbekend || 960, marge: 600 }, r = this.reken(van, naar, { ...p, marge: 60 }, t0);
+    const p = { ...o, eindOnbekend: o.eindOnbekend || 960, marge: 600, bewaar: {} }, r = this.reken(van, naar, { ...p, marge: 60 }, t0);
     if (!r || !r.liften) return null;
     const lukt = m => { const q = this.reken(van, naar, p, m); return !!q && m + q.sec <= 17 * 3600 && q.sec <= r.sec * 1.5 + 600; };
     if (!lukt(t0)) return t0;
@@ -284,7 +297,7 @@ export class Net {
   }
   // uiterlijk, met de bus erbij: de laatste bus telt mee, reken bij een interval op de hele wachttijd, en lopen in plaats van de bus telt niet
   uiterlijkBus(van, naar, o, t0, r) {
-    if (!r.liften && !r.bussen || r.stappen.some(x => x.s === SOORT.BUS && !x.bus)) return null; const p = { ...o, eindOnbekend: o.eindOnbekend || 960, marge: 600, ruim: true, loopMax: Math.max(400, Math.max(...r.stappen.map(x => x.s === SOORT.LOPEN ? x.m : 0)) + 150) };
+    if (!r.liften && !r.bussen || r.stappen.some(x => x.s === SOORT.BUS && !x.bus)) return null; const p = { ...o, eindOnbekend: o.eindOnbekend || 960, marge: 600, ruim: true, bewaar: {}, loopMax: Math.max(400, Math.max(...r.stappen.map(x => x.s === SOORT.LOPEN ? x.m : 0)) + 150) };
     const A = this.inDorp(van, o.thuisVan), Z = this.inDorp(naar, o.thuisNaar), lukt = m => { const q = this.reken(van, naar, p, m, { A, Z, dag: o.dag || vandaag(), max: p.loopMax }); return !!q && (!q.liften && !q.pistes || m + q.skiEind <= 17 * 3600) && q.sec <= r.sec * 2 + 5400; };
     if (!lukt(t0)) return t0; let a = t0, b = r.liften ? 17 * 3600 : 24 * 3600; if (b <= a) return a;
     while (b - a > 120) { const m = (a + b) / 2; lukt(m) ? a = m : b = m; } return Math.floor(a / 300) * 300;

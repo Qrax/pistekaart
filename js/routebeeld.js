@@ -36,9 +36,11 @@ function volg(pd, s) {
 }
 // Wat van de route te zien is. Bij Mijn dag gaat hij weg, want daar gaat het om je eigen spoor. Kies je iets anders op de kaart, dan gaat de waas even weg
 const LAGEN = ['route-rand', 'route', 'route-kleur', 'route-loop-rand', 'route-loop', 'route-bus-rand', 'route-bus', 'route-bus-streep', 'route-lift-rand', 'route-lift', 'route-lift-blok', 'route-pijl', 'route-naam', 'route-lift-t'];
-const Z = { route: false, keuze: false, dag: false, stap: 0 }, zet = (map, l, aan) => { if (map.getLayer(l)) map.setLayoutProperty(l, 'visibility', aan ? 'visible' : 'none'); };
-function zicht(map) { zet(map, 'route-waas', Z.route && !Z.keuze && !Z.dag); for (const l of LAGEN) zet(map, l, Z.route && !Z.dag); }
-export function zetKeuze(map, f) { map.getSource('keuze').setData(fc(f)); if (Z.keuze !== !!f.length) { Z.keuze = !!f.length; zicht(map); } }
+const Z = { route: false, anders: new Set(), dag: false, stap: 0 }, zet = (map, l, aan) => { if (map.getLayer(l)) map.setLayoutProperty(l, 'visibility', aan ? 'visible' : 'none'); };
+function zicht(map) { zet(map, 'route-waas', Z.route && !Z.anders.size && !Z.dag); for (const l of LAGEN) zet(map, l, Z.route && !Z.dag); }
+// wie: wat je buiten de route om bekijkt, zoals een piste of een buslijn
+export function waasWeg(map, wie, aan) { if (Z.anders.has(wie) === aan) return; if (aan) Z.anders.add(wie); else Z.anders.delete(wie); zicht(map); }
+export function zetKeuze(map, f) { map.getSource('keuze').setData(fc(f)); waasWeg(map, 'keuze', !!f.length); }
 export function routeBijDag(map, dag) { if (Z.dag !== dag) { Z.dag = dag; zicht(map); } }
 // onderweg: wat je gehad hebt wordt dun en licht, zodat je ziet waar je nog heen moet
 export function routeStap(map, n) {

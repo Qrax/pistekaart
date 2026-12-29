@@ -27,7 +27,7 @@ export const VAST = APP && GB.schil; // dit gebied zit in de Android-app zelf
 export const LINK = BASIS + '#' + (GB.id === EERSTE ? '' : `gebied=${GB.id}&`); // begin van een link die je deelt
 
 // ---------- wat per gebied apart op de telefoon staat. De rest, zoals je dagen en je groep, is voor alle gebieden samen
-const PER = new Set(['gereden', 'prijzen', 'punten', 'favoriet', 'recent', 'thuis', 'plannen', 'loop', 'stand', 'zicht', 'weer', 'route', 'onder']);
+const PER = new Set(['gereden', 'prijzen', 'punten', 'favoriet', 'recent', 'thuis', 'plannen', 'loop', 'stand', 'zicht', 'weer', 'mist', 'route', 'onder', 'dagdeel']);
 export const sleutel = (k, id = GB.id) => 'pk.' + (id === EERSTE || !PER.has(k) ? '' : id + '.') + k;
 export const inKader = (ll, k = GB.binnen) => ll[0] > k[0] && ll[0] < k[2] && ll[1] > k[1] && ll[1] < k[3];
 export const gebiedVan = ll => GEBIEDEN.find(g => inKader(ll, g.binnen));
@@ -38,8 +38,12 @@ const lees = (k, id) => { try { const v = ls.getItem(sleutel(k, id)); return v =
 // in welk gebied een bijgehouden dag was; niets bekend = Portes du Soleil, want meer was er toen niet
 export const dagHier = d => (lees('daggebied')?.[d] || EERSTE) === GB.id;
 // deze dag heeft al afdalingen in een ander gebied: dan blijft hij daar staan, want een dag hoort bij een gebied
-export const dagElders = d => dagHier(d) || !lees('dagsom')?.[d] ? null : GEBIEDEN.find(g => g.id === (lees('daggebied')?.[d] || EERSTE)) || null;
-export const dagMerk = (d, bewaar) => { const m = lees('daggebied') || {}; if ((m[d] || EERSTE) !== GB.id) bewaar('daggebied', { ...m, [d]: GB.id }); };
+export const dagElders = d => dagHier(d) || !lees('dagsom')?.[d] && !lees('dagbron')?.[d] ? null : GEBIEDEN.find(g => g.id === (lees('daggebied')?.[d] || EERSTE)) || null;
+export const dagMerk = (d, bewaar, id = GB.id) => { const m = lees('daggebied') || {}; if ((m[d] || EERSTE) !== id) bewaar('daggebied', { ...m, [d]: id }); };
+// reed je die dag ook in een ander gebied, dan staat dat in dagook. Alle punten van een dag zitten in dezelfde lijn; elk gebied laat zijn eigen stuk zien, en de dagtotalen (dagsom) zijn van het eerste
+export const dagGebieden = d => { const l = lees('dagook')?.[d]; return [...new Set([lees('daggebied')?.[d] || EERSTE, ...(Array.isArray(l) ? l : [])])].map(id => GEBIEDEN.find(g => g.id === id)).filter(Boolean); };
+export const dagInGebied = d => dagGebieden(d).some(g => g.id === GB.id);
+export const dagErbij = (d, bewaar, id = GB.id) => { if (dagGebieden(d).some(g => g.id === id)) return; const m = lees('dagook') || {}; bewaar('dagook', { ...m, [d]: [...(m[d] || []), id] }); };
 
 // voor de reservekopie en je account: Portes du Soleil bovenaan zoals altijd, de rest onder 'gebied'
 export function kopieVan(sleutels, maak = (k, v) => v) {

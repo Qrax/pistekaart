@@ -14,7 +14,7 @@ const BOMEN = 'Bomen en gebouwen tellen niet mee.', STREEK = ['noorden', 'noordo
 // ---------- de kleuren: schaduw is koel en doorzichtig, zon warm; laag bij de horizon wordt het licht oranje. [schaduw, dekking], [zon, dekking, hoe dekkend]
 const TINT = { licht: { s: [22, 38, 96], sd: .47, z: [255, 190, 70], laag: [255, 138, 62], zd: .4, dek: .8 }, nacht: { s: [2, 6, 20], sd: .56, z: [255, 204, 120], laag: [255, 146, 80], zd: .42, dek: .3 }, foto: { s: [8, 16, 52], sd: .52, z: [255, 206, 120], laag: [255, 150, 80], zd: .22, dek: .3 } };
 
-const VS = `#version 300 es
+export const VS = `#version 300 es
 uniform mat4 u_m; uniform vec4 u_vak; out vec2 v;
 void main() { vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1); v = u_vak.xy + p * u_vak.zw; gl_Position = u_m * vec4(p, 0., 1.); }`;
 // eerst een klein beeld van de hele kaart: hoeveel zon heeft elk punt nu. De zon doet er een paar minuten over om achter een berg te zakken, dat geeft de zachte rand
@@ -22,11 +22,12 @@ const FS_TIJD = `#version 300 es
 precision highp float; precision highp int; precision highp usampler2D; uniform usampler2D u_t; uniform float u_nu, u_z; in vec2 v; out vec4 k;
 float s(float a, float b) { return a < .5 ? 0. : smoothstep(a - u_z, a + u_z, u_nu) * (1. - smoothstep(b - u_z, b + u_z, u_nu)); }
 void main() { vec4 t = vec4(texelFetch(u_t, ivec2(gl_FragCoord.xy), 0)); k = vec4(max(s(t.x, t.y), s(t.z, t.w)), 0., 0., 1.); }`;
+export const ZACHT = `float zacht(vec2 q) { vec2 p = q * u_maat - .5, i = floor(p), f = p - i, a = 1. - f, w0 = a * a * a / 6., w1 = (4. - 6. * f * f + 3. * f * f * f) / 6., w3 = f * f * f / 6., g0 = w0 + w1, g1 = 1. - g0, h0 = (i - .5 + w1 / g0) / u_maat, h1 = (i + 1.5 + w3 / g1) / u_maat;
+  return mix(mix(texture(u_s, h1).r, texture(u_s, vec2(h0.x, h1.y)).r, g0.x), mix(texture(u_s, vec2(h1.x, h0.y)).r, texture(u_s, h0).r, g0.x), g0.y); }`; // ook voor js/mistscherm.js
 // dan dat beeld op de kaart, vloeiend vergroot, met warm licht op de hellingen die naar de zon kijken
 const FS_KAART = `#version 300 es
 precision highp float; uniform sampler2D u_s, u_l; uniform vec2 u_maat, u_rand; uniform vec3 u_zon, u_koel, u_warm, u_grijs; uniform vec4 u_a; uniform float u_glad; in vec2 v; out vec4 k;
-float zacht(vec2 q) { vec2 p = q * u_maat - .5, i = floor(p), f = p - i, a = 1. - f, w0 = a * a * a / 6., w1 = (4. - 6. * f * f + 3. * f * f * f) / 6., w3 = f * f * f / 6., g0 = w0 + w1, g1 = 1. - g0, h0 = (i - .5 + w1 / g0) / u_maat, h1 = (i + 1.5 + w3 / g1) / u_maat;
-  return mix(mix(texture(u_s, h1).r, texture(u_s, vec2(h0.x, h1.y)).r, g0.x), mix(texture(u_s, vec2(h1.x, h0.y)).r, texture(u_s, h0).r, g0.x), g0.y); }
+${ZACHT}
 void main() { if (v.x < 0. || v.y < 0. || v.x > 1. || v.y > 1.) discard; vec2 g = (texture(u_l, v).rg * 255. - 127.5) / 85., r = min(v, 1. - v) / u_rand;
   float zon = u_glad > .5 ? zacht(v) : texture(u_s, v).r, b = max(0., dot(normalize(vec3(-g, 1.)), u_zon)), s = u_a.x * (1. - zon), w = u_a.y * zon * (.16 + .84 * smoothstep(.04, .8, b)), rand = smoothstep(0., 1., min(1., min(r.x, r.y)));
   k = (vec4(u_koel * s + u_warm * w, s + w * u_a.z) + vec4(u_grijs, 1.) * u_a.w * (1. - s - w * u_a.z)) * rand; }`;
@@ -64,7 +65,7 @@ function maakLaag(staat, kwijt) { // staat() geeft wat er nu te zien moet zijn: 
   };
 }
 
-export function maakZon({ D, S, F, map, melding, schakel, sluit, toonEten, haalWeer, volgUit, bladOp, geschiedenis, soorten }) {
+export function maakZon({ D, S, F, map, melding, schakel, sluit, toonEten, haalWeer, volgUit, bladOp, geschiedenis, soorten, ruil }) {
   // ---------- de Worker: komt als er iets te rekenen is en gaat weg als het klaar is
   let werk = null, nr = 0, rust = 0; const wacht = new Map(), velden = new Map();
   function ontsla() { clearTimeout(rust); werk?.terminate(); werk = null; velden.clear(); for (const [, q] of wacht) q.mis(new Error('gestopt')); wacht.clear(); }
@@ -207,7 +208,7 @@ export function maakZon({ D, S, F, map, melding, schakel, sluit, toonEten, haalW
   }
   function kleur() { if (!Z.aan || !map.getLayer('zon-tot')) return; const d = nacht(); map.setPaintProperty('zon-tot', 'text-color', d ? '#ffd27a' : '#8a4b00'); map.setPaintProperty('zon-tot', 'text-halo-color', d ? 'rgba(9,14,24,.92)' : 'rgba(255,252,240,.96)'); laag.ververs(); map.triggerRepaint(); }
   function aan() {
-    if (Z.aan) return; Z.aan = true; Z.kracht = 0; Z.dag = dezeDag(); Z.nu = Z.dag === vandaag() && nuMin() >= zd(Z.dag).op; const { op, onder } = grenzen(); Z.min = Z.nu ? nuMin() : klem(600, op, onder); haalWeer();
+    if (Z.aan) return; Z.aan = true; Z.kracht = 0; Z.dag = dezeDag(); Z.nu = Z.dag === vandaag() && nuMin() >= zd(Z.dag).op; const { op, onder } = grenzen(); Z.min = Z.nu ? nuMin() : klem(600, op, onder); { const t = ruil?.(); if (t && !t.nu) { Z.dag = t.dag; Z.nu = false; const g = grenzen(); Z.min = klem(t.min, g.op, g.onder); } } haalWeer(); // stond de mist aan, dan gaat die uit en blijft het tijdstip staan
     paneel.hidden = false; document.body.classList.add('zonop'); $('#kzon')?.setAttribute('aria-pressed', 'true'); lagen(); meet(); tekenBoog(); toonTijd(); knopSpeel(); reken(Z.dag); geschiedenis();
   }
   function uit() {

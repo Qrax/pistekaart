@@ -2,6 +2,7 @@
 import { afstand, TEMPO } from './route.js';
 
 const MAXFOUT = 40, DREMPEL = 30, CEL = .003;
+export const VAAG = 20; // meter
 
 // regel uit het logboek van de app: seconden,lengte,breedte,nauwkeurigheid,snelheid,hoogte
 export const leesPunten = t => (t || '').split('\n').map(r => r.split(',').map(Number)).filter(r => r.length >= 6 && r.every(Number.isFinite));
@@ -64,7 +65,8 @@ export function* verwerkStap(p, h, D, zp = new Zoeker(D.pd.wegen.map(w => ({ id:
   const d = p.map((q, i) => i ? afstand([p[i - 1][1], p[i - 1][2]], [q[1], q[2]]) : 0);
   const v = p.map((q, i) => q[4] > 0 ? q[4] : i ? d[i] / (q[0] - p[i - 1][0]) : 0);
   // topsnelheid moet drie metingen achter elkaar gehaald zijn, een losse uitschieter telt niet
-  const vast = i => Math.min(v[i], v[i - 1] ?? 0, v[i + 1] ?? 0);
+  // zonder ontvangst schat Android je plek en snelheid (op 21 meter, steeds dezelfde snelheid): dat is geen topsnelheid, tenzij de hele dag zo vaag is
+  const vaag = p.filter(q => q[3] <= VAAG).length > n / 3 ? p.map(q => q[3] > VAAG) : [], vast = i => vaag[i - 1] || vaag[i] || vaag[i + 1] ? 0 : Math.min(v[i], v[i - 1] ?? 0, v[i + 1] ?? 0);
   // 1. liftritten: een aaneengesloten stuk vlak langs de kabel, in een richting, over bijna de hele lengte
   const ritten = [], open = new Map(), klaar = (id, x) => {
     open.delete(id); const l = D.liften[id], ver = Math.abs(x.s1 - x.s0) / Math.max(1, l.len), neer = x.s1 < x.s0, dt = p[x.b][0] - p[x.a][0], tempo = dt / Math.max(30, l.min * 60);

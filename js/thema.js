@@ -18,6 +18,7 @@ const DONKER = {
   sat15: { 'raster-brightness-max': .62 }, sat16: { 'raster-brightness-max': .62 },
   water: { 'fill-color': '#123358' }, beek: { 'line-color': '#2f6496' }, pad: { 'line-color': '#8d99ac' },
   'weg-rand': { 'line-color': '#0d131f' }, weg: { 'line-color': ['case', ['>', ['get', 'k'], 1], '#7d7a69', '#626c7d'] }, spoor: { 'line-color': '#9aa6b8' },
+  'n-busnaam': tekst('#b5edf2'), 'busnet-rand': { 'line-color': '#dff6f8' }, busnet: { 'line-color': '#0a93a1' },
   huis: { 'fill-color': '#6a5f55', 'fill-outline-color': '#8b7d70' }, grens: { 'line-color': '#a9b5c7' },
   vlakken: { 'fill-color': per({ ...NACHT, zwart: '#c3ccd9' }) }, nauw: { 'fill-opacity': .24 },
   'keuze-rand': { 'line-color': '#000' }, 'route-rand': { 'line-color': '#000' },

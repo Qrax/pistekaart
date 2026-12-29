@@ -12,7 +12,7 @@ import { stijlBeelden } from './stijlen.js';
 const LETTER = '-apple-system, BlinkMacSystemFont, Inter, sans-serif', FOTOS = 'pistekaart-fotos';
 const MAAT = { verhaal: [1080, 1920], bericht: [1080, 1350] };
 const FILM = { b: 720, h: 1280, begin: 900, rit: 10800, slot: 3300, zoom: 1.5 }; // milliseconden, samen 15 seconden
-const VERBERG = /^(n-plek|n-liftpunt|n-lift|n-punt|n-punt-t|n-punt-b|n-plaats2|piste-pijl|route.*|keuze.*|nauw|vlak|raak.*|dagspoor.*|n-teken|sneeuw|n-sneeuw|zon-.*|jacht.*|af|af-rand|s-(pijl|punt|lamp|keuze.*|route.*))$/;
+const VERBERG = /^(n-plek|n-liftpunt|n-lift|n-punt|n-punt-t|n-punt-b|n-busnaam|bus(?:net|lijn).*|n-plaats2|piste-pijl|route.*|keuze.*|nauw|vlak|raak.*|dagspoor.*|n-teken|sneeuw|n-sneeuw|zon-.*|jacht.*|af|af-rand|s-(pijl|punt|lamp|keuze.*|route.*))$/;
 const glad = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
 const doek = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
 
@@ -168,13 +168,19 @@ function tekenFoto(g, { img, punt, naam, zin }, a, f) {
   g.font = `500 50px ${LETTER}`; const l = zin ? regels(zin, s => g.measureText(s).width <= 936, 5) : [], y = 1790 - l.length * 66; waas(g, 1080, y - 330, 1920, 0, .84); tekst(g, naam, 72, y, '700 88px'); l.forEach((r, i) => tekst(g, r, 72, y + 84 + i * 66, '500 50px', 'rgba(255,255,255,.94)')); g.restore();
 }
 
+// in het filmpje van je dag: een foto van de kaart als afdrukje boven de stip
+function tekenKiekje(g, img, a, px, py, n) {
+  const { b: W } = FILM, v = img.naturalWidth / img.naturalHeight, w = v >= 1 ? 380 : 300, h = Math.min(400, w / v), X = Math.max(w / 2 + 40, Math.min(W - w / 2 - 40, px)), Y = Math.max(h / 2 + 330, Math.min(1080 - h / 2, py - h / 2 - 60)); g.save(); g.globalAlpha = a; g.translate(X, Y + (1 - a) * 24); g.rotate((n % 2 ? 1 : -1) * .035); g.scale(.9 + .1 * a, .9 + .1 * a);
+  g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 24; g.shadowOffsetY = 8; g.fillStyle = '#fff'; g.beginPath(); g.roundRect ? g.roundRect(-w / 2 - 10, -h / 2 - 10, w + 20, h + 20, 14) : g.rect(-w / 2 - 10, -h / 2 - 10, w + 20, h + 20); g.fill(); g.shadowColor = 'transparent'; g.beginPath(); g.rect(-w / 2, -h / 2, w, h); g.clip(); const k = Math.max(w / img.naturalWidth, h / img.naturalHeight); g.drawImage(img, -img.naturalWidth * k / 2, -img.naturalHeight * k / 2, img.naturalWidth * k, img.naturalHeight * k); g.restore();
+}
+
 // H.264 in mp4 speelt overal; mp4 met een andere codec juist nergens, dus dan liever webm
 const SOORTEN = ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1.42E01F', 'video/mp4;codecs=avc1', 'video/webm;codecs=h264', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'];
 const filmSoort = () => typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream ? null : SOORTEN.find(s => MediaRecorder.isTypeSupported(s)) || null;
 
 export function maakDeelDag(x) {
   const { $, map, Spoor, toon, seg, icoon, melding, geefBestand, kmu, TEMPO, bladOp } = x;
-  let soort = 'plaatje', maat = 'verhaal', d = null, bron = null, foto = null, beurt = 0, blob = null, film = null, bezig = false, vak_ = null, kaarten = new Map(), invoer = null, sleutel_ = '', wekker = 0;
+  let soort = 'plaatje', maat = 'verhaal', d = null, bron = null, foto = null, beurt = 0, blob = null, film = null, bezig = false, vak_ = null, kaarten = new Map(), invoer = null, sleutel_ = '', wekker = 0, metKiekjes = false;
   const open = () => !!bron && bladOp() === bron.id, wacht = ms => new Promise(ok => setTimeout(ok, ms));
   const gegevens = () => ({ kop: bron.kop, onder: bron.onder, cijfers: bron.cijfers, lijst: bron.lijst, bron: $('#bron').textContent });
   const mijnDag = (q, r) => ({ id: 'deeldag', titel: 'Deel je dag', foto: q.d, naam: 'skidag-' + q.d, pt: r.pt, af: r.af, kop: 'Mijn skidag', onder: datum(new Date(q.d + 'T12:00')).replace(/^./, c => c.toUpperCase()), cijfers: [[q.u.afdalingen === 1 ? 'Afdaling' : 'Afdalingen', String(q.u.afdalingen)], ['Omlaag', getal(q.u.daal) + ' m'], ['Gereden', meters(q.u.m)], ['Topsnelheid', kmu(q.u.top)]],
@@ -208,6 +214,7 @@ export function maakDeelDag(x) {
       ${seg([['ddsoort:plaatje', 'Plaatje', !isFilm], ['ddsoort:film', 'Filmpje', isFilm]])}
       <div id="ddbeeld" class="ddbeeld" style="--v:${W / H}"><span class="ddwacht" role="status">Even maken</span></div>
       ${isFilm ? '' : `<div class="dagen ddmaat"><button class="opt" data-do="ddmaat:verhaal" aria-pressed="${maat === 'verhaal'}">Staand, voor een story</button><button class="opt" data-do="ddmaat:bericht" aria-pressed="${maat === 'bericht'}">Korter, voor een bericht</button></div>`}
+      ${isFilm && mag && kiekjes().length ? `<div class="dagen ddmaat"><button class="opt" data-do="ddkiek" aria-pressed="${metKiekjes}">Met foto's onderweg</button></div>` : ''}
       ${isFilm && !mag ? `<p class="bij na">Dit toestel of deze browser kan geen filmpje maken. Een plaatje delen lukt wel.</p>` : ''}
       <div class="kn">${knop}</div>
       <div class="kn twee"><button class="k" data-do="ddfoto:camera" ${bezig ? 'disabled' : ''}>${icoon('camera')}Maak foto</button><button class="k" data-do="ddfoto:kies" ${bezig ? 'disabled' : ''}>${icoon('plus')}${foto && !foto.rij ? 'Andere foto' : 'Kies foto'}</button></div>
@@ -224,6 +231,7 @@ export function maakDeelDag(x) {
       await klaarMaken(c, b);
     } catch (e) { console.error(e); if (b === beurt && open()) $('#ddbeeld').textContent = 'Het beeld wil niet lukken. Sluit dit scherm en probeer het nog eens.'; }
   }
+  const kiekjes = () => bron?.id === 'deeldag' && d ? x.fotos?.()?.kiekjes(d) || [] : []; // foto's van de kaart, op het moment dat je daar reed
   const nogBezig = () => melding('Er wordt nog een filmpje klaargezet. Probeer het zo nog eens.');
   async function begin() {
     if (bezig) return nogBezig(); if (!Spoor.klaar?.u.delen.length) return melding('Er is nog geen afdaling om te delen.');
@@ -253,6 +261,7 @@ export function maakDeelDag(x) {
       // tijd in de film: afdalingen op ware verhouding, liften veel sneller, stilstaan bijna niet
       const fotos = verhaal ? (await Promise.all(verhaal.fotos.map(async q => ({ ...q, punt: puntVan(q.dag), img: (await fotoVan(q.dag).catch(() => null))?.img })))).filter(q => q.img) : [];
       const som = verhaal ? verhaal.som : [0]; if (!verhaal) for (let i = 1; i < pt.length; i++) { const dt = pt[i].los ? 0 : Math.min(12, pt[i].t - pt[i - 1].t); som.push(som[i - 1] + (pt[i].s === 'af' ? dt : pt[i].s === 'lift' ? dt / 4 : Math.min(.15, dt))); }
+      const kiek = metKiekjes ? (await Promise.all(kiekjes().map(async q => ({ t: q.t, img: await x.fotos().beeldVan(q.id) })))).filter(q => q.img) : [];
       const T = verhaal ? B : som.at(-1) || 1; let i = 0, getrokken = 0, mid = [KW / 2, KH / 2], vorig = 0, vt = 0, v = 0, mis = false;
       const teken = t => {
         const deel = Math.max(0, Math.min(1, (t - A) / B)), x_ = verhaal ? deel * T : glad(deel) * .25 * T + deel * .75 * T; while (i < pt.length - 1 && som[i + 1] <= x_) i++;
@@ -271,6 +280,7 @@ export function maakDeelDag(x) {
         }
         g.fillStyle = 'rgba(255,255,255,.3)'; g.fillRect(72, 1808, 936, 8); g.fillStyle = '#fff'; g.fillRect(72, 1808, 936 * Math.min(1, x_ / T), 8); voet(g, 1866, g0.bron); g.restore();
         for (const q of fotos) { const u = t - A, a = Math.min(glad((u - q.van) / 280), glad((q.tot - u) / 280)); if (a > 0) tekenFoto(g, q, a, (u - q.van) / (q.tot - q.van)); }
+        for (const [n, q] of kiek.entries()) { if (q.van == null && pt[e].t >= q.t && t - A >= (kiek[n - 1]?.van ?? -1e9) + (n ? 1150 : 0)) q.van = t - A; if (q.van != null) { const u = t - A - q.van, a = Math.min(glad(u / 220), glad((1350 - u) / 220)); if (a > 0) tekenKiekje(g, q.img, a, px, py, n); } }
         const s = glad((t - A - B - 350) / 550); if (s > 0) { g.globalAlpha = s; g.drawImage(eind, 0, 0, W, H); g.globalAlpha = 1; }
       };
       teken(0); zetBeeld(c); const stukken = [], stroom = c.captureStream(30); rec = new MediaRecorder(stroom, { mimeType: type, videoBitsPerSecond: 5e6 }); rec.ondataavailable = e => e.data.size && stukken.push(e.data); const klaar = new Promise((ok, fout) => { rec.onstop = ok; rec.onerror = e => fout(e.error || new Error('opnemen')); });
@@ -288,6 +298,7 @@ export function maakDeelDag(x) {
   const DOE = {
     dagdeel: begin,
     ddsoort: s => { if (bezig || s === soort) return; soort = s; if (s === 'film' && film) { beurt++; speelFilm(); } else ververs(); },
+    ddkiek: () => { if (bezig) return; metKiekjes = !metKiekjes; filmWeg(); ververs(); },
     ddmaat: m => { if (m !== maat) { maat = m; ververs(); } },
     ddfoto: kies, ddfotoweg: async () => { await wisFoto(d); foto = null; if (bron.zonderFoto) { bron = { ...bron, ...bron.zonderFoto(), fotos: [] }; kaarten = new Map(); } filmWeg(); ververs(); }, ddmaak: maakFilm,
     dddeel: () => soort === 'film' ? film && geefBestand(`${bron.naam}.${film.type.includes('mp4') ? 'mp4' : 'webm'}`, film.blob) : blob && geefBestand(`${bron.naam}.jpg`, blob),
@@ -297,5 +308,5 @@ export function maakDeelDag(x) {
     const e = $('#dagfoto'); if (!e) return; const f = await fotoVan(dd).catch(() => null); if (!e.isConnected) return;
     e.innerHTML = f ? `<button class="dagfoto" data-do="dagdeel" aria-label="Foto van deze dag, tik om te delen"><img src="${f.url}" alt="" style="object-position:${puntVan(dd).map(v => v * 100 + '%').join(' ')}"></button>` : `<div class="groep"><button class="rij pijl" data-do="ddfoto:kies"><span class="bord vk" style="--k:#af52de">${icoon('camera')}</span><span class="m"><b>Voeg een foto toe</b><small>Komt op je plaatje en in je filmpje</small></span></button></div>`;
   }
-  return { DOE, bij, deel, wis: wisFoto, fotoVan, puntVan, kiesFoto: kies, rit, buiten: (...a) => buitenKaart(map, ...a) };
+  return { DOE, bij, deel, wis: wisFoto, zet: bewaarFoto, fotoVan, puntVan, kiesFoto: kies, rit, buiten: (...a) => buitenKaart(map, ...a) };
 }

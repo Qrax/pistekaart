@@ -106,6 +106,8 @@ function metEis(t) {
 const NIETNAAR = /(?:^| )(?:niet|nooit)(?: (?:meer|nu|nog|terug|weer|ook|meteen|gelijk))*(?: naar| richting) /, HIER = /^(?:hier|mijn plek|m'n plek|deze plek|waar (?:ik|we|wij) (?:nu |nou )?(?:ben|zijn|sta|staan))$/;
 // wat er in een dal wel is maar niet op deze kaart staat: niet gokken op een naam die erop lijkt
 const NIETHIER = /^(?:(?:de|het|een) )?(?:zwembad|bioscoop|sauna|spa|casino|politie(?:bureau)?|pinautomaat|geldautomaat|bank|tankstation|benzinepomp|treinstation|station|school|kerk|ijsbaan|bowlingbaan|bowling|museum|postkantoor)$/;
+// waar is het dicht: "waar is het mistig", "hoe is het zicht", "zitten we in de wolken"
+const MISTVRAAG = /(?:^| )(?:mist|mistig|nevel|zicht|(?:in|boven|onder|waar zijn) de wolken)(?: |$)/;
 export const zonVraag = t => !/(?:^| )(?:zon|zonnetje|zonnig|zonnen|schaduw|zonsondergang|sunset|sunny|sun)(?: |$)/.test(t) || /(?:^| )(?:pistes?|afdaling|route|run|slope)(?: |$)/.test(t) ? null : /(?:^| )(?:terras\S*|eten|lunch\S*|restaurants?|drinken|koffie|bier\S*|zitten|hut|bar|cafe|café)(?: |$)/.test(t) ? { doe: 'eetzon' } : { doe: 'zon', onder: /(?:onder|sondergang|sunset)(?: |$)/.test(t), morgen: /(?:^| )morgen(?: |$)/.test(t) };
 // hoe wordt de dag: "goedemorgen", "wat gaan we doen", "hoe wordt het morgen". Alleen als dat de hele vraag is, dus "plan een dag voor morgen" en "waar is morgen zon" blijven wat ze waren
 const DAN = '(?: (?:vandaag|morgen|de hele dag|dan|nou|eigenlijk|allemaal))*', DAGVRAAG = new RegExp(`^(?:vandaag|morgen|hoe (?:wordt|word|is|gaat) (?:de dag|vandaag|morgen)${DAN}(?: worden)?|hoe (?:wordt|word) het${DAN}|hoe is het (?:vandaag|morgen)|hoe ziet (?:de dag|onze dag|mijn dag|vandaag|morgen)${DAN} er ?uit${DAN}|wat (?:gaan|zullen|kunnen|doen|moeten) (?:we|wij)${DAN}(?: doen)?${DAN}|wat is (?:het|ons|mijn) plan(?: voor)?${DAN}|wat staat er${DAN} op het programma${DAN})$`);
@@ -126,6 +128,7 @@ export function begrijp(tekst, kaal = 'route') {
   { const q = metEis(t); if (q) return { ...begrijp(q.s, kaal), eis: q.eis }; }
   // de zon: "waar schijnt de zon", "een terras in de zon". Gaat het om een piste, dan is de zon een wens
   const w_ = leesWens(tekst); { const q = zonVraag(t); if (q && w_.raak < (q.doe === 'zon' ? 2 : 3)) return q; }
+  if (MISTVRAAG.test(t)) return { doe: 'mist', morgen: /(?:^| )morgen(?: |$)/.test(t) };
   // een soort piste, zoals "een lange blauwe zonder hobbels"; staat er een naam in, dan is het geen wens
   const wens = isWens(w_) && !(w_.rest.length && /^(?:is|zijn) (?!er ).+ (?:open|dicht|gesloten)$/.test(t)); if (wens && w_.raak > 1) return { doe: 'wens' };
   if (!wens && NIETNAAR.test(t)) { const m = /(?:^| )maar (?:(?:wel|liever|dan|toch|gewoon) )*(.+)$/.exec(t); return m ? begrijp(m[1], kaal) : { doe: 'niets', nee: true }; }
@@ -243,6 +246,7 @@ export function maakSpraak(x) {
       case 'watopen': doe('os:stand'); return zeg(watOpen()); case 'weer': doe('os:sneeuw'); return zeg('Hier zie je de sneeuw en het weer.');
       case 'huis': if (!S.thuis) { doe('huis'); return zeg('Zeg eerst een keer waar je slaapt.'); } if (r.eis || r.vanaf) return naar({ ...S.thuis, naam: 'Thuis' }, 'huis', r); doe('huis'); return zegRoute('huis');
       case 'zon': doe('zonop'); if (r.morgen) doe('zondag:1'); return zeg(x.zon().zin(r.morgen));
+      case 'mist': doe('mistop'); if (r.morgen) doe('mistdag'); return zeg(x.mist().zin(r.morgen));
       case 'vandaag': doe(r.morgen ? 'vandaag:morgen' : 'vandaag'); return zeg(x.vandaag(r.morgen));
       case 'eetzon': { const z = x.zon().eten.zin(); doe('tab:eten'); return zeg(z); }
       case 'groep': doe('groep'); return zeg(G.sleutel ? groepZin() : 'Log eerst in bij je groep.');

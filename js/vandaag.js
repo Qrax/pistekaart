@@ -26,6 +26,11 @@ export function verloop(uren) { // [[uur, woord], ...]
   if (stuk.length === 2) return { zin: `${groot(s)}, vanaf ${stuk[1].u} uur ${stuk[1].x}`, soort: vaakst(w) };
   const v = w.filter((_, i) => uren[i][0] < 13), n = w.filter((_, i) => uren[i][0] >= 13), a = v.length && vaakst(v), b = vaakst(n.length ? n : w); return { zin: a && a !== b ? `’s Ochtends vooral ${a}, ’s middags ${b}` : `Vooral ${b}, met wisselingen`, soort: vaakst(w) };
 }
+/* het weer van een hele dag in een teken. Het bericht zelf geeft het slechtste uur, dus een uurtje mist 's nachts maakte van een zonnige dag een dag mist. Droog: wat er tijdens het skien het vaakst is */
+export function dagCode(h, dag, code) {
+  if (code >= 51) return code; const l = h.weather_code.filter((c, i) => c != null && h.time[i].startsWith(dag) && +h.time[i].slice(11, 13) >= DAGUUR[0] && +h.time[i].slice(11, 13) <= DAGUUR[1]), k = vaakst(l.map(c => WC(c)[0]));
+  return l.find(c => WC(c)[0] === k) ?? code;
+}
 /* weer = zoals app.js het bewaart: { t, d: [dal, boven] }, elk { h: per uur, d: per dag }. uur = waar de temperatuur over gaat, vanaf = vanaf welk uur de rest van de dag telt (0 voor morgen). [lon, lat] voor de zon.
    Geeft null als dat uur niet in het bericht staat. Sneeuw bij een uur is wat er in het uur ervoor viel, dus de nacht loopt van 18 tot en met 8 */
 export function weerVan(weer, dag, uur, nu, ll, vanaf = uur) {

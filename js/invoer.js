@@ -1,6 +1,6 @@
 // Opnames uit andere apps lezen: GPX, TCX, FIT, KML, Slopes, Ski Tracks, en die ingepakt in een gz of zip. Zonder scherm of kaart, dus te testen in node.
 // Een bestand kan van iedereen komen: we kijken naar de inhoud en niet naar de naam, en alles heeft een grens (grootte, aantal, diepte).
-import { leesPunten } from './dag.js';
+import { leesPunten, VAAG } from './dag.js';
 import { afstand } from './route.js';
 
 export class Leesfout extends Error { constructor(soort) { super(soort); this.soort = soort; } }
@@ -62,7 +62,9 @@ async function zipStuk(blob, z, budget, tot = 0) {
 // ---------- de soorten zelf. Een punt is hier altijd [seconden, lengte, breedte, nauwkeurigheid, snelheid of -1, hoogte]
 const goed = (la, lo) => Number.isFinite(la) && Number.isFinite(lo) && Math.abs(la) <= 90 && Math.abs(lo) <= 180 && (Math.abs(la) > .01 || Math.abs(lo) > .01);
 const getal = (s, anders) => { const n = s == null || s === '' ? NaN : +s; return Number.isFinite(n) ? n : anders; };
-const tijd = s => { const t = Date.parse(/(Z|[+-]\d\d:?\d\d)$/i.test(s = (s || '').trim()) ? s : s + 'Z'); return Number.isFinite(t) && t > 0 ? t / 1000 : NaN; };
+// een tijd zonder tijdzone lezen we als UTC en tellen we in k.n; klokVan bepaalt daarna wat er bedoeld is
+const TIJD = /^(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d(?::\d\d(?:\.\d{1,9})?)?) ?(?:(Z)|([+-]\d\d):?(\d\d)?)?$/i;
+const tijd = (s, k) => { const m = TIJD.exec((s || '').trim()); if (!m) return NaN; const kaal = !m[3] && !m[4]; if (kaal && k) k.n++; const t = Date.parse(`${m[1]}T${m[2]}${kaal || m[3] ? 'Z' : `${m[4]}:${m[5] || '00'}`}`); return Number.isFinite(t) && t > 0 ? t / 1000 : NaN; };
 // herhaalde stukken uit een XML-bestand, zonder het hele bestand te ontleden; de lengtegrenzen houden een nepbestand snel
 function* blokken(t, naam) {
   const re = new RegExp(`<((?:[\\w-]{1,24}:)?${naam})((?:\\s[^>]{0,600})?)>`, 'g'); let m;
@@ -74,25 +76,34 @@ const vol = p => { if (p.length > GRENS.punten) throw new Leesfout('groot'); };
 const klaar = (p, zag) => { if (p.length) return p; throw new Leesfout(zag ? 'tijd' : 'leeg'); };
 const maker = s => { s = (s || '').replace(/&\w+;/g, ' ').replace(/^https?:\/\/(www\.)?/, '').trim(); const k = [[/slopes/i, 'Slopes'], [/strava/i, 'Strava'], [/garmin|edge|fenix|forerunner/i, 'Garmin'], [/ski ?tracks/i, 'Ski Tracks'], [/apple/i, 'Apple Watch'], [/pistekaart/i, 'Pistekaart'], [/zepp|amazfit/i, 'Zepp'], [/komoot/i, 'Komoot'], [/suunto/i, 'Suunto'], [/polar/i, 'Polar'], [/coros/i, 'Coros']].find(x => x[0].test(s)); return k?.[1] || null; };
 
+// Slopes zet in een GPX de snelheid in mijl per uur, de rest in meter per seconde (nagekeken op echte bestanden). We zoeken uit wat het is door de plekken na te meten; is dat niet te zeggen, dan tellen alleen de plekken
+export function snelheidGoed(p) {
+  const r = []; for (let i = 1; i < p.length; i++) { const dt = p[i][0] - p[i - 1][0], v = dt > 0 && dt <= 15 ? afstand([p[i - 1][1], p[i - 1][2]], [p[i][1], p[i][2]]) / dt : 0; if (v > 3 && v < 40 && p[i][4] > 0 && p[i - 1][4] > 0) r.push((p[i][4] + p[i - 1][4]) / 2 / v); }
+  // drie keer op rij precies dezelfde snelheid is geen meting maar een schatting van de telefoon, zonder ontvangst: goed genoeg voor de lijn, niet voor je topsnelheid
+  for (let i = 0, k; i < p.length; i = k) { k = i + 1; while (k < p.length && p[k][4] === p[i][4]) k++; if (k - i > 2 && p[i][4] > 3 && p[i][4] % 1) for (let j = i; j < k; j++) p[j][3] = Math.max(p[j][3], VAAG + 1); }
+  if (!p.some(q => q[4] > 0)) return p; r.sort((a, b) => a - b); const m = r.length < 20 ? 0 : r[r.length >> 1], deel = m < .4 || m > 5 ? 0 : m < 1.5 ? 1 : m < 2.84 ? 2.23694 : 3.6;
+  if (deel !== 1) for (const q of p) q[4] = deel && q[4] >= 0 ? q[4] / deel : -1; return p;
+}
 function leesGpx(t) {
-  const p = []; let zag = 0;
+  const p = [], k = { n: 0 }; let zag = 0;
   for (const [a, b] of blokken(t, 'trkpt')) {
-    const la = getal(attr(a, 'lat'), NaN), lo = getal(attr(a, 'lon'), NaN); if (!goed(la, lo)) continue; zag++; const s = tijd(veld(b, 'time')); if (Number.isNaN(s)) continue;
+    const la = getal(attr(a, 'lat'), NaN), lo = getal(attr(a, 'lon'), NaN); if (!goed(la, lo)) continue; zag++; const s = tijd(veld(b, 'time'), k); if (Number.isNaN(s)) continue;
     p.push([s, lo, la, 10, getal(veld(b, 'speed') ?? /\sspeed="([\d.]{1,12})"/.exec(b)?.[1], -1), getal(veld(b, 'ele'), 0)]); vol(p);
   }
-  return { app: maker(attr(/<(?:[\w-]{1,24}:)?gpx\s[^>]{0,4000}/.exec(t)?.[0] || '', 'creator')), p: klaar(p, zag) };
+  const e = { n: 0 }, gemaakt = tijd(veld(t.slice(0, Math.min(20000, Math.max(0, t.search(/<(?:[\w-]{1,24}:)?trk[\s>]/)))), 'time'), e); // de tijd bovenin, vaak het begin van de dag
+  return { app: maker(attr(/<(?:[\w-]{1,24}:)?gpx\s[^>]{0,4000}/.exec(t)?.[0] || '', 'creator')), p: snelheidGoed(klaar(p, zag)), kaal: k.n > p.length / 2, gemaakt: e.n || Number.isNaN(gemaakt) ? null : gemaakt };
 }
 function leesTcx(t) {
-  const p = []; let zag = 0;
-  for (const [, b] of blokken(t, 'Trackpoint')) { const la = getal(veld(b, 'LatitudeDegrees'), NaN), lo = getal(veld(b, 'LongitudeDegrees'), NaN); if (!goed(la, lo)) continue; zag++; const s = tijd(veld(b, 'Time')); if (Number.isNaN(s)) continue; p.push([s, lo, la, 10, getal(veld(b, 'Speed'), -1), getal(veld(b, 'AltitudeMeters'), 0)]); vol(p); }
-  let app = null; for (const n of ['Creator', 'Author']) for (const [, b] of blokken(t, n)) app ||= maker(veld(b, 'Name')); return { app, p: klaar(p, zag) };
+  const p = [], k = { n: 0 }; let zag = 0;
+  for (const [, b] of blokken(t, 'Trackpoint')) { const la = getal(veld(b, 'LatitudeDegrees'), NaN), lo = getal(veld(b, 'LongitudeDegrees'), NaN); if (!goed(la, lo)) continue; zag++; const s = tijd(veld(b, 'Time'), k); if (Number.isNaN(s)) continue; p.push([s, lo, la, 10, getal(veld(b, 'Speed'), -1), getal(veld(b, 'AltitudeMeters'), 0)]); vol(p); }
+  let app = null; for (const n of ['Creator', 'Author']) for (const [, b] of blokken(t, n)) app ||= maker(veld(b, 'Name')); return { app, p: snelheidGoed(klaar(p, zag)), kaal: k.n > p.length / 2 };
 }
 function leesKml(t) { // alleen sporen met tijden (gx:Track): rijen <when> en <gx:coord> naast elkaar
-  const p = []; let zag = /<coordinates/.test(t) ? 1 : 0;
-  for (const [, b] of blokken(t, 'Track')) { const w = [...blokken(b, 'when')].map(x => tijd(x[1])), c = [...blokken(b, 'coord')].map(x => x[1].trim().split(/\s+/).map(Number)); zag += c.length; for (let i = 0; i < Math.min(w.length, c.length); i++) if (!Number.isNaN(w[i]) && goed(c[i][1], c[i][0])) { p.push([w[i], c[i][0], c[i][1], 10, -1, getal(c[i][2], 0)]); vol(p); } }
-  return { app: maker(t.slice(0, 3000)), p: klaar(p, zag) };
+  const p = [], k = { n: 0 }; let zag = /<coordinates/.test(t) ? 1 : 0;
+  for (const [, b] of blokken(t, 'Track')) { const w = [...blokken(b, 'when')].map(x => tijd(x[1], k)), c = [...blokken(b, 'coord')].map(x => x[1].trim().split(/\s+/).map(Number)); zag += c.length; for (let i = 0; i < Math.min(w.length, c.length); i++) if (!Number.isNaN(w[i]) && goed(c[i][1], c[i][0])) { p.push([w[i], c[i][0], c[i][1], 10, -1, getal(c[i][2], 0)]); vol(p); } }
+  return { app: maker(t.slice(0, 3000)), p: klaar(p, zag), kaal: k.n > p.length / 2 };
 }
-// Slopes (GPS.csv) en Ski Tracks (Nodes.csv): geen kopregel; tijd, breedte, lengte, hoogte, koers, snelheid, en bij Slopes de nauwkeurigheid
+// Slopes (GPS.csv) en Ski Tracks (Nodes.csv): geen kopregel; tijd, breedte, lengte, hoogte, koers, snelheid, en bij Slopes de nauwkeurigheid (plek en hoogte, in meters)
 function leesCsv(t, metFout) {
   const p = []; let i = 0;
   while (i < t.length) {
@@ -100,7 +111,15 @@ function leesCsv(t, metFout) {
     let s = r[0]; if (r.length < 4 || !(s > 0) || !goed(r[1], r[2])) continue; if (s > 1e11) s /= 1000; else if (s < 978307200) s += 978307200; // milliseconden, of geteld vanaf 2001 zoals Apple doet
     p.push([s, r[2], r[1], metFout && r[6] > 0 ? r[6] : 10, r[5] >= 0 ? r[5] : -1, getal(r[3], 0)]); vol(p);
   }
-  return klaar(p, 0);
+  return snelheidGoed(klaar(p, 0));
+}
+// Metadata.xml van Slopes: elke afdaling en lift met de cijfers die Slopes zelf laat zien
+export function leesRitten(t) {
+  const uit = []; for (let i = t.indexOf('<Action '), e; i >= 0 && (e = t.indexOf('>', i)) > 0; i = t.indexOf('<Action ', e)) {
+    const a = t.slice(i, Math.min(e, i + 20000));
+    const g = n => getal(attr(a, n), NaN), soort = { run: 'af', lift: 'lift' }[(attr(a, 'type') || '').toLowerCase()], t0 = tijd(attr(a, 'start')), t1 = tijd(attr(a, 'end')), q = [g('vertical'), g('distance'), g('topSpeed')]; if (!soort || !(t1 >= t0) || q.some(x => !(x >= 0 && x < 1e6))) continue;
+    const ll = [(g('minLong') + g('maxLong')) / 2, (g('minLat') + g('maxLat')) / 2]; uit.push({ soort, t0, t1, daal: q[0], m: q[1], top: q[2], ll: goed(ll[1], ll[0]) ? ll : null }); if (uit.length > 2000) break;
+  } return uit;
 }
 // FIT, het formaat van Garmin, Wahoo, Suunto en Strava: blokjes met een omschrijving vooraf. Alleen de metingen (bericht 20) en de maker (bericht 0)
 const FITMAKER = { 1: 'Garmin', 23: 'Suunto', 32: 'Wahoo', 123: 'Polar', 265: 'Strava', 294: 'Coros' };
@@ -155,7 +174,9 @@ function eerstePlek(b) { const t = tekst(b), g = /<(?:[\w-]{1,24}:)?trkpt\s[^>]{
 async function leesZip(blob, o) {
   const { dichtbij, zeg, budget, diep } = o; if (diep > GRENS.diep) throw new Leesfout('groot'); const l = (await zipLijst(blob)).filter(z => !z.naam.endsWith('/') && !z.naam.startsWith('__MACOSX')), vind = n => l.find(z => basis(z.naam) === n);
   const sl = vind('gps.csv') || vind('rawgps.csv'), sk = vind('nodes.csv');
-  if (sl) { let p; try { p = leesCsv(tekst(await zipStuk(blob, sl, budget)), true); } catch (e) { const r = vind('rawgps.csv'); if (!r || r === sl) throw e; p = leesCsv(tekst(await zipStuk(blob, r, budget)), true); } return { opnames: [{ app: 'Slopes', p }], mis: 0, elders: 0, fout: null }; }
+  if (sl) { let p; try { p = leesCsv(tekst(await zipStuk(blob, sl, budget)), true); } catch (e) { const r = vind('rawgps.csv'); if (!r || r === sl) throw e; p = leesCsv(tekst(await zipStuk(blob, r, budget)), true); }
+    let hun = []; const m = vind('metadata.xml'); if (m) try { hun = leesRitten(tekst(await zipStuk(blob, m, budget))); } catch { /* dan zonder de cijfers van Slopes */ }
+    return { opnames: [{ app: 'Slopes', p, hun: hun.length ? hun : null }], mis: 0, elders: 0, fout: null }; }
   if (sk) return { opnames: [{ app: 'Ski Tracks', p: leesCsv(tekst(await zipStuk(blob, sk, budget)), false) }], mis: 0, elders: 0, fout: null };
   const rij = l.filter(z => SOORT.test(z.naam)), uit = { opnames: [], mis: 0, elders: 0, fout: null }; if (!rij.length) throw new Leesfout('onbekend');
   for (const [i, z] of rij.entries()) {
@@ -178,8 +199,38 @@ export function dunUit(p) {
     if (dt < 20 && afstand([k[1], k[2]], [q[1], q[2]]) < 8) { los = false; continue; }
     if (los && q[0] - uit.at(-2)[0] <= 9 && recht(uit.at(-2), k, q)) uit.pop(); uit.push(q); los = uit.length > 1;
   }
-  const z = p.at(-1); if (z && z[0] - uit.at(-1)[0] >= 3) uit.push(z); return uit;
+  const z = p.at(-1); if (z && z[0] - uit.at(-1)[0] >= 3) uit.push(z); return metToppen(uit, p);
 }
+// Mijn dag telt een snelheid pas na drie metingen op rij. Door het uitdunnen viel dat stukje vaak weg, dus van elke vijf minuten blijven de snelste drie staan
+function metToppen(uit, p) {
+  const vast = l => { const per = new Map(); for (let i = 1; i < l.length - 1; i++) { const [a, b, c] = [l[i - 1], l[i], l[i + 1]], v = Math.min(a[4], b[4], c[4]); if (!(v > 5) || Math.max(a[3], b[3], c[3]) > VAAG || b[0] - a[0] > 10 || c[0] - b[0] > 10 || Math.round(b[0]) - Math.round(a[0]) < 1 || Math.round(c[0]) - Math.round(b[0]) < 1) continue; const k = Math.floor(b[0] / 300); if (!(per.get(k)?.v >= v)) per.set(k, { v, l: [a, b, c] }); } return per; };
+  const er = vast(uit), erbij = []; for (const [k, x] of vast(p)) if (x.v > (er.get(k)?.v || 0) + .3) erbij.push(x.l); if (!erbij.length) return uit;
+  const los = new Set(erbij.flat()), rond = new Set([...los].map(q => Math.round(q[0]))), tussen = q => erbij.some(l => q[0] > l[0][0] && q[0] < l[2][0]); return [...uit.filter(q => !los.has(q) && !rond.has(Math.round(q[0])) && !tussen(q)), ...los].sort((a, b) => a[0] - b[0]);
+}
+// ---------- klopt de klok van het bestand?
+// hoe ver twee sporen op hetzelfde moment uit elkaar liggen: de middelste afstand in meters, of null als ze te weinig samen hebben. Allebei op volgorde van tijd
+export function uitElkaar(a, b, schuif = 0) {
+  const l = []; let i = 0; for (const q of b) { const s = q[0] + schuif; while (i < a.length && a[i][0] < s) i++; const v = a[i - 1], n = a[i]; if (!n) break; if (!v || n[0] - v[0] > 30) continue; const f = (s - v[0]) / (n[0] - v[0]); l.push(afstand([v[1] + (n[1] - v[1]) * f, v[2] + (n[2] - v[2]) * f], [q[1], q[2]])); }
+  return l.length < 40 ? null : l.sort((x, y) => x - y)[l.length >> 1];
+}
+// begin van de eerste en de laatste keer minstens 80 meter omhoog; zonder hoogtes het begin en het eind
+function klimTijden(p) {
+  let laag = p[0], eerst = null, laatst = null, top = null; for (const q of p) { if (top) { if (q[5] > top[5]) top = q; else if (top[5] - q[5] > 30) { top = null; laag = q; } } else if (q[5] < laag[5] + 1) laag = q; else if (q[5] - laag[5] > 80) { eerst ??= laag[0]; laatst = laag[0]; top = q; } }
+  return eerst == null ? [p[0][0], p.at(-1)[0]] : [eerst, laatst];
+}
+// Zonder tijdzone kan een tijd plaatselijk zijn of UTC. zone(s): hoeveel de klok in het skigebied voorloopt op UTC. eigen: wat Mijn dag zelf opnam, nu: nu in seconden
+// Geeft hoeveel seconden erbij moet en waarom: spoor (ligt gelijk met Mijn dag), later (anders was het nog niet gebeurd), kop (de tijd bovenin), uren (de liften draaien dan), gok (allebei kan), vraag (geen van beide)
+export function klokVan(o, { zone, eigen = [], nu = Infinity }) {
+  const p = [...o.p].sort((a, b) => a[0] - b[0]), a = p[0][0], b = p.at(-1)[0], hier = -zone(a - zone(a)), keuzes = o.kaal ? [hier, 0] : [0, hier, -hier], uit = (schuif, hoe) => ({ schuif, hoe, keuzes, van: klimTijden(p)[0] });
+  const ver = keuzes.map(s => uitElkaar(eigen, p, s)), i = ver.reduce((q, v, k) => v != null && (q < 0 || v < ver[q]) ? k : q, -1);
+  if (i >= 0 && ver[i] < 120 && ver.every((v, k) => k === i || v == null || v > 300)) return uit(keuzes[i], 'spoor');
+  if (!o.kaal) return { ...uit(0, null), botst: ver[0] > 1000 };
+  if (b > nu + 120) return uit(hier, 'later');
+  if (o.gemaakt) { const bij = keuzes.map(s => Math.min(Math.abs(o.gemaakt - a - s), Math.abs(o.gemaakt - b - s)) < 900); if (bij[0] !== bij[1]) return uit(keuzes[bij[0] ? 0 : 1], 'kop'); }
+  const [t0, t1] = klimTijden(p), klok = s => (s + zone(s)) % 86400, kan = keuzes.map(s => klok(t0 + s) >= 8 * 3600 && klok(t1 + s) <= 17.25 * 3600 && t1 - t0 < 12 * 3600);
+  return kan[0] ? uit(hier, kan[1] ? 'gok' : 'uren') : kan[1] ? uit(0, 'uren') : uit(hier, 'vraag');
+}
+export const schuifOp = (o, s) => s ? { ...o, p: o.p.map(q => [q[0] + s, ...q.slice(1)]) } : o;
 // welke punten vallen in een gat van wat er al is? heeft: tijden op volgorde. Een gat is meer dan 45 s zonder meting
 function inGaten(heeft, p, gat = 45, marge = 5) {
   const uit = []; let i = 0, laatst = -1;
@@ -189,26 +240,30 @@ function inGaten(heeft, p, gat = 45, marge = 5) {
   }
   return uit;
 }
-// opnames -> per dag de punten binnen een gebied: [{ gebied, dag, apps, p }]. gebiedVan(ll) geeft een id of undefined, dagVan(Date) de datum
+// opnames -> per dag de punten binnen een gebied: [{ gebied, dag, apps, p, los }]; los: per opname apart, met de cijfers van de app zelf erbij. gebiedVan(ll) geeft een id of undefined, dagVan(Date) de datum
 export function perDag(opnames, gebiedVan, dagVan) {
   const per = new Map(), kwart = new Map(), dagOp = s => { const k = Math.floor(s / 900); if (!kwart.has(k)) kwart.set(k, dagVan(new Date(k * 9e5))); return kwart.get(k); }; let buiten = 0;
-  for (const { app, p } of opnames) {
+  for (const { app, p, hun } of opnames) {
     const klopt = p.filter(q => q[3] <= 40).length > p.length / 3, hier = new Map(); // staat er in die kolom iets anders dan meters, dan telt hij niet mee
     for (const q of p) { if (klopt && q[3] > 40) continue; const g = gebiedVan([q[1], q[2]]); if (!g) { buiten++; continue; } const k = g + '|' + dagOp(q[0]); if (!hier.has(k)) hier.set(k, []); hier.get(k).push(klopt ? q : [q[0], q[1], q[2], 10, q[4], q[5]]); }
-    for (const [k, l] of hier) { if (!per.has(k)) per.set(k, []); per.get(k).push({ app: app || 'een andere app', p: dunUit(l.sort((a, b) => a[0] - b[0])) }); }
+    for (const [k, l] of hier) { if (!per.has(k)) per.set(k, []); per.get(k).push({ app: app || 'een andere app', p: dunUit(l.sort((a, b) => a[0] - b[0])), ritten: hun?.filter(r => dagOp(r.t0) === k.split('|')[1] && (!r.ll || gebiedVan(r.ll) === k.split('|')[0])) || null }); }
   }
   // dezelfde dag uit twee apps: de langste is de basis, de rest vult alleen gaten
   const dagen = [...per].map(([k, l]) => {
     l.sort((a, b) => b.p.length - a.p.length); let p = [], apps = new Set();
     for (const o of l) { const n = p.length ? inGaten(p.map(q => Math.round(q[0])), o.p) : o.p; if (n.length) { apps.add(o.app); p = [...p, ...n].sort((a, b) => a[0] - b[0]); } }
-    return { gebied: k.split('|')[0], dag: k.split('|')[1], apps: [...apps], p };
+    return { gebied: k.split('|')[0], dag: k.split('|')[1], apps: [...apps], p, los: l };
   });
   return { dagen: dagen.sort((a, b) => a.dag < b.dag ? -1 : 1), buiten };
 }
-const regel = q => [Math.round(q[0]), q[1].toFixed(6), q[2].toFixed(6), Math.round(q[3]), q[4] >= 0 ? q[4].toFixed(1) : -1, Math.round(q[5])].join(',');
+// de cijfers van een dag zoals de andere app ze laat zien: alles van zijn afdalingen bij elkaar
+export function hunDag(l) { const af = l?.filter(r => r.soort === 'af') || []; return af.length ? { af: af.length, liften: l.length - af.length, daal: Math.round(af.reduce((s, r) => s + r.daal, 0)), m: Math.round(af.reduce((s, r) => s + r.m, 0)), top: Math.max(...af.map(r => r.top)), van: Math.min(...l.map(r => r.t0)), tot: Math.max(...l.map(r => r.t1)) } : null; }
+// een regel die uit een andere app komt krijgt een 1 achteraan, zodat we later nog weten wat Mijn dag zelf opnam
+export const eigenPunten = t => leesPunten(t).filter(q => !q[6]);
+const regel = (q, merk) => [Math.round(q[0]), q[1].toFixed(6), q[2].toFixed(6), Math.round(q[3]), q[4] >= 0 ? q[4].toFixed(1) : -1, Math.round(q[5]), ...(merk || q[6] ? [1] : [])].join(',');
 // voegt punten toe aan wat er van die dag al staat, alleen waar niets gemeten is. De eigen regels blijven letterlijk staan
-export function vulAan(eigen, p) {
-  const heeft = leesPunten(eigen).filter(q => q[3] <= 40).map(q => q[0]).sort((a, b) => a - b), nieuw = inGaten(heeft, p).map(regel); if (!nieuw.length) return { n: 0, had: heeft.length, tekst: eigen };
+export function vulAan(eigen, p, merk = false) {
+  const heeft = leesPunten(eigen).filter(q => q[3] <= 40).map(q => q[0]).sort((a, b) => a - b), nieuw = inGaten(heeft, p).map(q => regel(q, merk)); if (!nieuw.length) return { n: 0, had: heeft.length, tekst: eigen };
   const uit = []; let k = 0; for (const r of (eigen || '').split('\n').filter(r => r.trim())) { const s = parseFloat(r); while (k < nieuw.length && parseFloat(nieuw[k]) < s) uit.push(nieuw[k++]); uit.push(r); }
   return { n: nieuw.length, had: heeft.length, tekst: [...uit, ...nieuw.slice(k)].join('\n') + '\n' };
 }
