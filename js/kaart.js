@@ -2,7 +2,7 @@ import * as ml from '../lib/maplibre-gl.mjs';
 import { KLEUR, BUSKLEUR } from './hulp.js';
 import { GB } from './gebied.js';
 import { kaartBeelden } from './iconen.js';
-import { volgThema } from './thema.js';
+import { volgThema, kleed, bleek, NIET } from './thema.js';
 import { breedteVan, pijlen, vloeiend } from './stijlen.js';
 
 const { PMTiles, FetchSource, EtagMismatch } = window.pmtiles;
@@ -118,23 +118,27 @@ export async function maakKaart(el, start) {
   src('plekken', fc([])); src('spoor', fc([])); src('nauw', fc([])); src('route', fc([])); src('keuze', fc([])); src('punten', fc([])); src('namen', fc([]));
 
   const L = (l, voor) => map.addLayer(l, voor), rond = { 'line-cap': 'round', 'line-join': 'round' };
-  const dicht = ['==', ['get', 's'], 'd'], nietDicht = ['!=', ['get', 's'], 'd'];
-  L({ id: 'vlakken', type: 'fill', source: 'vlakken', paint: { 'fill-color': kleurExpr, 'fill-opacity': ['case', dicht, .06, .17] } });
+  // s: 'd' dicht, 'm' deels open, 'n' het station meldt hem niet, en leeg is open of er is geen stand
+  const dicht = ['==', ['get', 's'], 'd'], niet = ['==', ['get', 's'], 'n'], open = ['match', ['get', 's'], ['d', 'n'], false, true];
+  L({ id: 'vlakken', type: 'fill', source: 'vlakken', paint: { 'fill-color': kleurExpr, 'fill-opacity': ['case', dicht, .06, niet, .1, .17] } });
   // de keuze ligt als brede gele band onder de piste, zodat de pistekleur zichtbaar blijft. s is SOORT uit route.js: 0 piste, 1 lift, 2 lopen, 4 bus
   const bij = s => ['==', ['get', 's'], s];
   L({ id: 'keuze-rand', type: 'line', source: 'keuze', layout: rond, paint: { 'line-color': '#5c4a00', 'line-width': Z(10, 7.4, 13, 13, 17, 29), 'line-opacity': .55 } });
   L({ id: 'keuze', type: 'line', source: 'keuze', layout: rond, paint: { 'line-color': '#ffcc00', 'line-width': Z(10, 6, 13, 11, 17, 25) } });
   L({ id: 'nauw', type: 'fill', source: 'nauw', paint: { 'fill-color': '#007aff', 'fill-opacity': .13 } });
   const breed = Z(9.5, .9, 11, 1.5, 12.5, 2.8, 14, 5, 17, 13);
-  L({ id: 'piste-rand', type: 'line', source: 'pistes', filter: nietDicht, layout: rond, paint: { 'line-color': '#fff', 'line-width': Z(9.5, 1.8, 11, 2.8, 12.5, 4.8, 14, 8, 17, 18), 'line-opacity': .92 } });
-  L({ id: 'piste', type: 'line', source: 'pistes', filter: nietDicht, layout: { ...rond, 'line-sort-key': ['match', ['get', 'k'], 'zwart', 4, 'rood', 3, 'blauw', 2, 'groen', 1, 0] }, paint: { 'line-color': kleurExpr, 'line-width': breed, 'line-opacity': ['case', ['==', ['get', 'k'], 'geen'], .75, 1] } });
+  // niet gemeld: doorgetrokken, want dicht zegt niemand, maar bleker en dunner dan wat open is. Elk ontwerp gebruikt deze twee lagen, met zijn eigen verf
+  L({ id: 'piste-niet-rand', type: 'line', source: 'pistes', filter: niet, layout: rond, paint: { 'line-color': '#fff', 'line-width': NIET(1.6), 'line-opacity': .85 } });
+  L({ id: 'piste-niet', type: 'line', source: 'pistes', filter: niet, layout: rond, paint: { 'line-color': bleek(KLEUR), 'line-width': NIET() } });
+  L({ id: 'piste-rand', type: 'line', source: 'pistes', filter: open, layout: rond, paint: { 'line-color': '#fff', 'line-width': Z(9.5, 1.8, 11, 2.8, 12.5, 4.8, 14, 8, 17, 18), 'line-opacity': .92 } });
+  L({ id: 'piste', type: 'line', source: 'pistes', filter: open, layout: { ...rond, 'line-sort-key': ['match', ['get', 'k'], 'zwart', 4, 'rood', 3, 'blauw', 2, 'groen', 1, 0] }, paint: { 'line-color': kleurExpr, 'line-width': breed, 'line-opacity': ['case', ['==', ['get', 'k'], 'geen'], .75, 1] } });
   L({ id: 'piste-dicht-rand', type: 'line', source: 'pistes', filter: dicht, paint: { 'line-color': '#fff', 'line-width': Z(9.5, 1.4, 12.5, 4, 14, 7, 17, 16), 'line-opacity': .8 } });
   L({ id: 'piste-dicht', type: 'line', source: 'pistes', filter: dicht, paint: { 'line-color': kleurExpr, 'line-width': Z(9.5, .7, 12.5, 2, 14, 3.6, 17, 9), 'line-dasharray': [.9, 1.5], 'line-opacity': .62 } });
   L({ id: 'piste-deels', type: 'line', source: 'pistes', filter: ['==', ['get', 's'], 'm'], minzoom: 12, paint: { 'line-color': '#fff', 'line-width': Z(12, .8, 14, 1.5, 17, 3), 'line-dasharray': [3, 3] } });
   L({ id: 'vlak', type: 'line', source: 'vlak', minzoom: 11.5, layout: { 'line-cap': 'butt' }, paint: { 'line-color': '#ff9d00', 'line-width': Z(11.5, 3, 14, 6, 17, 14), 'line-dasharray': [.35, .35] } });
-  L({ id: 'piste-pijl', type: 'symbol', source: 'pistes', minzoom: 13, filter: ['!=', ['get', 'k'], 'geen'], layout: { 'symbol-placement': 'line', 'symbol-spacing': 74, 'icon-image': 'pijl', 'icon-size': Z(13, .42, 15, .7, 17, 1.1), 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
+  L({ id: 'piste-pijl', type: 'symbol', source: 'pistes', minzoom: 13, filter: ['!=', ['get', 'k'], 'geen'], layout: { 'symbol-placement': 'line', 'symbol-spacing': 74, 'icon-image': 'pijl', 'icon-size': Z(13, ['case', niet, .28, .42], 15, ['case', niet, .46, .7], 17, ['case', niet, .72, 1.1]), 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
   L({ id: 'lift-rand', type: 'line', source: 'liften', paint: { 'line-color': '#fff', 'line-width': Z(10, 2, 13, 4.4, 17, 8), 'line-opacity': .85 } });
-  L({ id: 'lift', type: 'line', source: 'liften', filter: nietDicht, paint: { 'line-color': '#33425c', 'line-width': Z(10, .9, 13, 2, 17, 3.6) } });
+  L({ id: 'lift', type: 'line', source: 'liften', filter: ['!', dicht], paint: { 'line-color': '#33425c', 'line-width': Z(10, .9, 13, 2, 17, 3.6) } });
   L({ id: 'lift-dicht', type: 'line', source: 'liften', filter: dicht, paint: { 'line-color': '#8b97a8', 'line-width': Z(10, .8, 13, 1.8, 17, 3.2), 'line-dasharray': [2.4, 1.8] } });
   L({ id: 'n-teken', type: 'symbol', source: 'pistes', minzoom: 11.6, filter: ['in', ['get', 'k'], ['literal', ['groen', 'blauw', 'rood', 'zwart']]], layout: { visibility: 'none', 'symbol-placement': 'line', 'symbol-spacing': 170, 'icon-image': ['concat', 't-', ['get', 'k']], 'icon-size': Z(11.6, .72, 14, .95, 17, 1.3), 'icon-rotation-alignment': 'viewport', 'icon-padding': 10 } });
   L({ id: 'raak', type: 'line', source: 'pistes', paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': 26 } });
@@ -188,28 +192,36 @@ export const eersteBeeld = map => new Promise(ok => {
   for (const e of bij) map.on(e, kijk); map.triggerRepaint();
 });
 
-// de winterkaart of de luchtfoto; op de foto staan huizen, bossen en water al
+// de winterfoto: tot z14 overal, z15 en z16 alleen rond pistes en liften (bouw/08b_winterfoto.py). Pas op de kaart als iemand hem kiest
+const WINTER = [['win14', 10, 14, 0], ['win15', 15, 15, 13.6], ['win16', 16, 16, 14.6]];
+function winterLagen(map) {
+  if (map.getSource('win14')) return; for (const [id, van, tot, z] of WINTER) { map.addSource(id, { type: 'raster', tiles: ['pak://winterfoto/{z}/{x}/{y}'], tileSize: 128, minzoom: van, maxzoom: tot, bounds: GB.winterfoto.kader }); map.addLayer({ id, type: 'raster', source: id, minzoom: z, layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 120 } }, 'water'); }
+  kleed(map);
+}
+// de winterkaart of een foto: true is de luchtfoto uit de zomer, 'winter' de winterfoto. Op de foto staan huizen, bossen en water al
 export function zetSatelliet(map, aan) {
-  for (const l of ['sat15', 'sat16']) map.setLayoutProperty(l, 'visibility', aan ? 'visible' : 'none');
+  const winter = aan === 'winter' && !!GB.winterfoto; if (winter) winterLagen(map); map.foto_ = winter ? 'winter' : aan ? 'zomer' : '';
+  for (const l of ['sat15', 'sat16']) map.setLayoutProperty(l, 'visibility', aan && !winter ? 'visible' : 'none'); for (const [l] of WINTER) if (map.getLayer(l)) map.setLayoutProperty(l, 'visibility', winter ? 'visible' : 'none');
   for (const l of ['water', 'beek', 'huis', 'weg-rand']) map.setLayoutProperty(l, 'visibility', aan ? 'none' : 'visible');
   map.setPaintProperty('weg', 'line-opacity', aan ? .55 : 1);
 }
 export function vul(map, D, stand, F) {
   const kl = p => p.kleur || 'geen';
-  const st = p => stand.piste(p.id) || '';
+  // zegt de stand van vandaag of van de laatste skidag iets over pistes, dan is een piste die er niet in staat niet gemeld
+  const kent = stand.vanVandaag && D.pd.pistes.some(p => !p.weg && stand.piste(p.id)), st = p => stand.piste(p.id) || (kent ? 'n' : '');
   const toon = p => !p.weg && (F.kleur[kl(p)] !== false) && !(F.alleenOpen && st(p) === 'd');
   const fw = [], fn = [], fv = [], fh = [], mooi = map.stijl_ && map.stijl_.id !== 'lijnen', helling = map.stijl_?.helling && D.baan?.h;
   D.pd.wegen.forEach((w, i) => {
     const p = D.pd.pistes[w.p]; if (!toon(p)) return; const c = mooi ? (w.g ||= vloeiend(w.c)) : w.c, k = kl(p), s = st(p);
     fw.push(lijn(c, { p: p.id, k, s, b: breedteVan(D.baan?.b?.[i], k, p.soort) }, i));
-    if (helling && !s.match(/[dm]/)) for (const [ll, a, r, g] of w.pijl ||= pijlen(c, helling[i])) fh.push(punt(ll, { k, a, r, g }));
+    if (helling && !s.match(/[dm]/)) for (const [ll, a, r, g] of w.pijl ||= pijlen(c, helling[i])) fh.push(punt(ll, s === 'n' ? { k, a, r, g, n: 1 } : { k, a, r, g }));
     if (p.naam) fn.push(lijn(c, { n: p.naam, k, s }));
     if (F.vlak) for (const v of w.v) fv.push(lijn(v, { p: p.id }));
   });
   // bij het openen eerst de pistes en de liften; de rest gaat naar de kaart zodra die in beeld staan (naHetBegin). Daarna gaat alles meteen
   const straks = f => map.begin_ ? map.begin_.push(f) : f();
   map.getSource('pistes').setData(fc(fw)); straks(() => { map.getSource('baan').setData(fc(fh)); if (mooi || map.zacht_) map.getSource('zacht').setData(fc(mooi ? fw : [])); map.zacht_ = mooi; map.getSource('namen').setData(fc(fn)); map.getSource('vlak').setData(fc(fv)); });
-  map.getSource('vlakken').setData(fc(D.pd.vlakken.filter(v => !v.weg && F.kleur[v.k || 'geen'] !== false).map(v => ({ type: 'Feature', properties: { k: v.k || 'geen', s: v.p != null ? stand.piste(v.p) || '' : '' }, geometry: { type: 'Polygon', coordinates: [v.c] } }))));
+  map.getSource('vlakken').setData(fc(D.pd.vlakken.filter(v => !v.weg && F.kleur[v.k || 'geen'] !== false).map(v => ({ type: 'Feature', properties: { k: v.k || 'geen', s: v.p != null ? st(D.pd.pistes[v.p]) : '' }, geometry: { type: 'Polygon', coordinates: [v.c, ...(v.g || [])] } }))));
   map.setLayoutProperty('n-teken', 'visibility', F.vorm ? 'visible' : 'none');
   const li = D.liften.filter(l => !l.weg && !(F.alleenOpen && stand.lift(l.id)?.s === 'd') && !(F.geenSleep && (l.soort === 'sleeplift' || l.soort === 'touwlift')));
   const ls = l => stand.lift(l.id)?.s === 'd' ? 'd' : '';

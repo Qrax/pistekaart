@@ -20,8 +20,8 @@ globalThis.addEventListener?.('hashchange', e => { const id = uitLink(); if (!id
 
 // andere gebieden zitten niet in de Android-app; die haalt hij van de site
 const adres = (g, s) => s && (APP && !g.schil ? { ...s, u: SITE + s.u } : s);
-export const pakkenVan = g => Object.fromEntries(Object.entries(g.pakken).map(([n, p]) => [n, adres(g, p)])), fotoVan = g => adres(g, g.satelliet), dataVan = g => Object.fromEntries(Object.entries(g.json || {}).map(([n, p]) => [n, adres(g, p)]));
-export const PAKKEN = pakkenVan(GB), SATELLIET = fotoVan(GB) || { u: '', b: 0 };
+export const pakkenVan = g => Object.fromEntries(Object.entries(g.pakken).map(([n, p]) => [n, adres(g, p)])), fotoVan = g => adres(g, g.satelliet), winterVan = g => adres(g, g.winterfoto), dataVan = g => Object.fromEntries(Object.entries(g.json || {}).map(([n, p]) => [n, adres(g, p)]));
+export const PAKKEN = pakkenVan(GB), SATELLIET = fotoVan(GB) || { u: '', b: 0 }, WINTERFOTO = winterVan(GB) || { u: '', b: 0 };
 if (APP) globalThis.PistekaartApp?.gebiedZet?.(GB.binnen.join()); // het bijhouden met het scherm uit deelt je plek alleen binnen dit gebied
 export const VAST = APP && GB.schil; // dit gebied zit in de Android-app zelf
 export const LINK = BASIS + '#' + (GB.id === EERSTE ? '' : `gebied=${GB.id}&`); // begin van een link die je deelt
@@ -79,7 +79,7 @@ export async function haalSet(namen) {
 }
 // mag dit bestand weg? Alleen als het van dit gebied is en verouderd, of van een gebied dat niet meer bestaat
 export function overbodig(url) {
-  for (const g of GEBIEDEN) for (const p of [...Object.values(pakkenVan(g)), ...Object.values(dataVan(g)), fotoVan(g)]) if (p && pad(url) === new URL(pad(p.u), location.href).href) return g.id === GB.id && url !== new URL(p.u, location.href).href;
+  for (const g of GEBIEDEN) for (const p of [...Object.values(pakkenVan(g)), ...Object.values(dataVan(g)), fotoVan(g), winterVan(g)]) if (p && pad(url) === new URL(pad(p.u), location.href).href) return g.id === GB.id && url !== new URL(p.u, location.href).href;
   return true;
 }
 export function kies(id) {

@@ -142,7 +142,7 @@ export function maakReis(x) {
     if (!f && hier(d)) { const url = await plaat(d, v.clientWidth).catch(q => { console.error(q); return null; }); if (bladOp() === 'reis') zetBeeld(d, url); }
   }
   async function plaat(d, breed) { // het kaartbeeld van een dag, als plaatje zolang de app open is
-    const w = Math.max(280, Math.min(480, Math.round(breed))), h = Math.round(w * .62), kl = [w, map.getPaintProperty('grond', 'background-color'), map.getLayoutProperty('sat15', 'visibility'), map.stijl_?.id].join(), k = [som()[d]?.n, reis.indexOf(d), kl, haal('thuis', null)?.ll].join(), was = beelden.get(d); if (was?.k === k) return was.url;
+    const w = Math.max(280, Math.min(480, Math.round(breed))), h = Math.round(w * .62), kl = [w, map.getPaintProperty('grond', 'background-color'), map.foto_, map.stijl_?.id].join(), k = [som()[d]?.n, reis.indexOf(d), kl, haal('thuis', null)?.ll].join(), was = beelden.get(d); if (was?.k === k) return was.url;
     const pt = (await lijnVan(d, kleurVan(Math.max(0, reis.indexOf(d))))).map(p => ({ ...p, b: p.s === 'af' ? 4 : 2 })), rand = { left: 26, right: 26, top: 24, bottom: 76 }; if (pt.length < 2) return null;
     if (tweede?.kl !== kl) { tweede?.k.then(q => q.weg(), () => {}); tweede = { kl, k: deelDag.buiten(pt, w, h, 2, rand) }; }
     const { vol } = await (await tweede.k).beeld(pt, rand, [12, 66, 46]), b = await new Promise(ok => vol.toBlob(ok, 'image/jpeg', .86)); if (!b) return null; if (was) URL.revokeObjectURL(was.url); const url = URL.createObjectURL(b); beelden.set(d, { k, url }); return url;

@@ -2,12 +2,13 @@
 // De gewone lagen in kaart.js blijven bestaan. Een ontwerp verbergt of verft ze en zet er eigen lagen (s-...) bij.
 import { KLEUR, bewaar, haal } from './hulp.js';
 import { GB, haalData } from './gebied.js';
-import { kleed, NACHT } from './thema.js';
+import { kleed, NACHT, bleek, NIET, ZWAK } from './thema.js';
 
 const Z = (...s) => ['interpolate', ['exponential', 1.5], ['zoom'], ...s], ZL = (...s) => ['interpolate', ['linear'], ['zoom'], ...s];
 const per = (o, geen = o.geen) => ['match', ['get', 'k'], ...Object.entries(o).filter(([k]) => k !== 'geen').flat(), geen];
 const rond = { 'line-cap': 'round', 'line-join': 'round' }, volg = { 'line-sort-key': ['match', ['get', 'k'], 'zwart', 4, 'rood', 3, 'blauw', 2, 'groen', 1, 0] };
-const dicht = ['==', ['get', 's'], 'd'], open = ['!=', ['get', 's'], 'd'], weg = { '@visibility': 'none' };
+// s: 'd' dicht, 'n' het station meldt hem niet. Die laatste tekent de gewone kaart (piste-niet); een ontwerp geeft hem alleen eigen verf
+const dicht = ['==', ['get', 's'], 'd'], niet = ['==', ['get', 's'], 'n'], open = ['match', ['get', 's'], ['d', 'n'], false, true], weg = { '@visibility': 'none' };
 const KL = ['groen', 'blauw', 'rood', 'zwart', 'vrij', 'geen'];
 // iets lichter groen en dieper rood dan de knoppen in de app: zo blijven ze ook uit elkaar als je rood en groen slecht ziet
 const DAG = { ...KLEUR, groen: '#22ad57', rood: '#cc1029' }, MAAN = { ...NACHT, groen: '#5fe394', rood: '#ff4a4f', zwart: '#0a0d14' };
@@ -82,7 +83,7 @@ const punt = (k, n = 1) => doek(16 + n * 18, 40, g => { g.lineWidth = 8; g.strok
 const pijl = k => doek(42, 42, g => { g.lineWidth = 7; g.lineCap = g.lineJoin = 'round'; g.strokeStyle = k; g.beginPath(); g.moveTo(14, 8.5); g.lineTo(29, 21); g.lineTo(14, 33.5); g.stroke(); });
 const lamp = () => doek(96, 96, g => { const v = g.createRadialGradient(48, 48, 0, 48, 48, 48); v.addColorStop(0, 'rgba(255,250,228,1)'); v.addColorStop(.1, 'rgba(255,238,190,.95)'); v.addColorStop(.17, 'rgba(255,222,150,.42)'); v.addColorStop(.5, 'rgba(255,205,120,.13)'); v.addColorStop(1, 'rgba(255,200,110,0)'); g.fillStyle = v; g.fillRect(0, 0, 96, 96); });
 
-const pijlLaag = (beeld, o = {}) => ({ id: 's-pijl', type: 'symbol', source: 'pistes', minzoom: 13, filter: ['all', ['!=', ['get', 'k'], 'geen'], ...(o.filter || [])], layout: { 'symbol-placement': 'line', 'symbol-spacing': o.ruim || 96, 'icon-image': beeld, 'icon-size': o.maat || Z(13, .42, 15, .72, 17, 1.15), 'icon-rotation-alignment': 'map', 'icon-padding': 0 } }); // wijkt voor de namen
+const pijlLaag = (beeld, o = {}) => ({ id: 's-pijl', type: 'symbol', source: 'pistes', minzoom: 13, filter: ['all', ['!=', ['get', 'k'], 'geen'], ...(o.filter || [])], layout: { 'symbol-placement': 'line', 'symbol-spacing': o.ruim || 96, 'icon-image': beeld, 'icon-size': Z(13, ['case', niet, .28, .42], 15, ['case', niet, .46, .72], 17, ['case', niet, .72, 1.15]), 'icon-rotation-alignment': 'map', 'icon-padding': 0 } }); // wijkt voor de namen
 // de keuze als gouden lijn bovenop een brede baan; de band eronder zou onder de sneeuw verdwijnen. De route ligt altijd boven alles (kaart.js)
 const goud = (vanaf, breed) => ['keuze'].flatMap(b => [{ id: `s-${b}-rand`, type: 'line', source: b, minzoom: vanaf, layout: rond, paint: { 'line-color': '#5c4a00', 'line-width': ['interpolate', ['linear'], ['zoom'], vanaf, breed * .5 + 1.6, 17, breed + 3], 'line-opacity': ZL(vanaf, 0, vanaf + .3, .9) } }, { id: `s-${b}`, type: 'line', source: b, minzoom: vanaf, layout: rond, paint: { 'line-color': '#ffcc00', 'line-width': ['interpolate', ['linear'], ['zoom'], vanaf, breed * .5, 17, breed], 'line-opacity': ZL(vanaf, 0, vanaf + .3, 1) } }]);
 const SPOOR = d => d ? { ...MAAN, zwart: '#f3f6fb' } : DAG; // zwart is 's nachts een donkere baan met een lichte rand
@@ -90,6 +91,8 @@ const VERF = d => d ? { ...MAAN, zwart: '#0b0e15' } : { ...DAG, blauw: '#1467cf'
 const kwast = (p, f = 1) => Z(9.5, 1.5 * f + p * .3, 11, 2.4 * f + p * .5, 12.5, 4.6 * f + p * .8, 14, 9.5 * f + p, 17, 27 * f + p * 2), strak = (p = 0) => Z(9.5, 1.2 + p * .3, 11, 2 + p * .4, 12.5, 3.8 + p * .8, 14, 8 + p, 17, 19 + p * 1.6);
 // de gele band van de keuze, breder dan de piste zelf
 const band = br => Object.fromEntries(['keuze'].flatMap(b => [[b, { 'line-width': br(9) }], [b + '-rand', { 'line-width': br(12), 'line-opacity': .8 }]]));
+// niet gemeld, zo breed als bij het ontwerp past
+const stil = (d, f, K = DAG) => ({ 'piste-niet-rand': { 'line-width': NIET(1.6, f) }, 'piste-niet': { 'line-color': d ? ZWAK : bleek(K), 'line-width': NIET(0, f) } });
 const oud = { 'piste-rand': weg, piste: weg, 'piste-dicht-rand': weg, 'piste-dicht': weg, 'piste-pijl': weg };
 
 export const STIJLEN = [
@@ -108,11 +111,11 @@ export const STIJLEN = [
         { id: 's-sneeuw', type: 'line', source: 'pistes', filter: open, minzoom: 13, layout: rond, paint: { 'line-color': per(tint), 'line-width': baan(), 'line-opacity': d ? ZL(13, ['match', ['get', 'k'], 'zwart', 1, 0], 13.12, 1) : ZL(13, 0, 13.12, 1) } },
         { id: 's-hart', type: 'line', source: 'pistes', filter: open, minzoom: 13, layout: rond, paint: { 'line-color': d ? ['match', ['get', 'k'], 'zwart', '#1b2333', sn] : sn, 'line-width': baan(-1.6, .82), 'line-blur': ['interpolate', ['exponential', 2], ['zoom'], 13, 1.4, 14, 3, 17.4, 24], 'line-opacity': ZL(13, 0, 13.12, 1) } },
         { id: 's-wals', type: 'line', source: 'pistes', filter: open, minzoom: 14.2, layout: { 'line-cap': 'butt', 'line-join': 'round' }, paint: { 'line-pattern': ['concat', 's-wals-', ['step', ['get', 'b'], '1', 10, '2', 17, '3', 23, '4', 29, '5', 36, '6', 46, '8']], 'line-width': baan(), 'line-opacity': ZL(14.2, 0, 15, 1) } },
-        ['lift-rand', pijlLaag(['concat', 's-pijl-', ['get', 'k']], { ruim: 110, filter: [open] })],
+        ['lift-rand', pijlLaag(['concat', 's-pijl-', ['get', 'k']], { ruim: 110, filter: [['!', dicht]] })],
         ...goud(13, 9),
       ];
     },
-    verf: d => ({ ...oud, 'piste-deels': { 'line-color': ['step', ['zoom'], d ? ['match', ['get', 'k'], 'zwart', '#07090d', '#fff'] : '#fff', 13.4, per(SPOOR(d))], 'line-width': Z(12, 1.1, 14, 3, 17, 6) }, vlakken: { 'fill-color': d ? '#cfdcf0' : '#ffffff', 'fill-opacity': d ? .5 : .72, 'fill-outline-color': per(SPOOR(d)) }, sneeuw: { 'line-width': baan(26), 'line-blur': Z(10, 1.2, 14, 4, 17, 9) }, 'n-piste': { '@text-offset': ['step', ['zoom'], ['literal', [0, 1.15]], 15, ['literal', [0, 0]]] } }),
+    verf: d => ({ ...oud, ...stil(d, 1.15), 'piste-deels': { 'line-color': ['step', ['zoom'], d ? ['match', ['get', 'k'], 'zwart', '#07090d', '#fff'] : '#fff', 13.4, per(SPOOR(d))], 'line-width': Z(12, 1.1, 14, 3, 17, 6) }, vlakken: { 'fill-color': d ? '#cfdcf0' : '#ffffff', 'fill-opacity': d ? .5 : .72, 'fill-outline-color': per(SPOOR(d)) }, sneeuw: { 'line-width': baan(26), 'line-blur': Z(10, 1.2, 14, 4, 17, 9) }, 'n-piste': { '@text-offset': ['step', ['zoom'], ['literal', [0, 1.15]], 15, ['literal', [0, 0]]] } }),
   },
   {
     id: 'panorama', naam: 'Panorama', uitleg: 'Met de kwast geschilderd, zoals een kaart aan de muur.',
@@ -121,14 +124,14 @@ export const STIJLEN = [
       const K = VERF(d), br = kwast;
       return [
         ['vlakken', { id: 's-papier', type: 'background', paint: { 'background-pattern': 's-papier', 'background-opacity': d ? .5 : .42 } }],
-        ['onder', { id: 's-schaduw', type: 'line', source: 'zacht', layout: rond, paint: { 'line-color': d ? '#050a16' : '#4a4f96', 'line-width': br(8), 'line-blur': Z(10, 2, 14, 6, 17, 16), 'line-opacity': d ? .6 : ['case', dicht, .16, .5], 'line-translate': [1.6, 3] } }],
-        ['onder', { id: 's-sneeuw', type: 'line', source: 'pistes', layout: rond, paint: { 'line-color': d ? ['match', ['get', 'k'], 'zwart', '#eef3fb', '#8ea6cc'] : '#fffdf6', 'line-width': br(6.5), 'line-blur': Z(10, .6, 14, 2.6, 17, 6), 'line-opacity': d ? ['match', ['get', 'k'], 'zwart', ['case', dicht, .3, .9], .32] : .97 } }],
+        ['onder', { id: 's-schaduw', type: 'line', source: 'zacht', layout: rond, paint: { 'line-color': d ? '#050a16' : '#4a4f96', 'line-width': br(8), 'line-blur': Z(10, 2, 14, 6, 17, 16), 'line-opacity': d ? .6 : ['case', dicht, .16, niet, .16, .5], 'line-translate': [1.6, 3] } }],
+        ['onder', { id: 's-sneeuw', type: 'line', source: 'pistes', layout: rond, paint: { 'line-color': d ? ['match', ['get', 'k'], 'zwart', '#eef3fb', '#8ea6cc'] : '#fffdf6', 'line-width': br(6.5), 'line-blur': Z(10, .6, 14, 2.6, 17, 6), 'line-opacity': d ? ['match', ['get', 'k'], 'zwart', ['case', dicht, .3, niet, .3, .9], .32] : .97 } }],
         { id: 's-dicht-lijn', type: 'line', source: 'pistes', filter: dicht, layout: { 'line-cap': 'round' }, paint: { 'line-color': per(K), 'line-width': br(0, .46), 'line-dasharray': [.2, 1.9], 'line-opacity': .8 } },
         { id: 's-onder', type: 'line', source: 'pistes', filter: open, maxzoom: 12.2, layout: { ...rond, ...volg }, paint: { 'line-color': per(K), 'line-width': br(0) } },
         { id: 's-verf', type: 'line', source: 'pistes', filter: open, minzoom: 12.2, layout: { ...rond, ...volg }, paint: { 'line-pattern': ['concat', 's-verf-', ['get', 'k']], 'line-width': br(1.6) } },
       ];
     },
-    verf: d => ({ ...oud, ...band(kwast), 'piste-pijl': {}, 'piste-deels': { 'line-width': Z(12, 1.2, 14, 3, 17, 8) }, relief: d ? {} : { 'raster-saturation': .34, 'raster-contrast': .12, 'raster-hue-rotate': -9 }, 'lift-rand': { 'line-opacity': .55 } }),
+    verf: d => ({ ...oud, ...stil(d, 1.5, VERF(d)), ...band(kwast), 'piste-pijl': {}, 'piste-deels': { 'line-width': Z(12, 1.2, 14, 3, 17, 8) }, relief: d ? {} : { 'raster-saturation': .34, 'raster-contrast': .12, 'raster-hue-rotate': -9 }, 'lift-rand': { 'line-opacity': .55 } }),
   },
   {
     id: 'stroom', naam: 'Stroom', uitleg: 'Pijlen wijzen omlaag. Dicht op elkaar en dubbel is steil.', helling: true,
@@ -140,10 +143,10 @@ export const STIJLEN = [
         { id: 's-dicht', type: 'line', source: 'pistes', filter: dicht, layout: rond, paint: { 'line-color': d ? '#0a0f19' : '#fff', 'line-width': br(1), 'line-opacity': .8 } },
         { id: 's-dicht-lijn', type: 'line', source: 'pistes', filter: dicht, paint: { 'line-color': per(d ? { ...MAAN, zwart: '#dfe7f5' } : DAG), 'line-width': Z(9.5, .8, 12.5, 1.8, 14, 3, 17, 7), 'line-dasharray': [.8, 1.3], 'line-opacity': d ? .9 : .75 } },
         { id: 's-lijn', type: 'line', source: 'pistes', filter: open, layout: { ...rond, ...volg }, paint: { 'line-color': per(K), 'line-width': br() } },
-{ id: 's-punt', type: 'symbol', source: 'baan', filter: ['>=', ['get', 'r'], ['step', ['zoom'], 3, 14, 2, 15, 1, 16, 0]], minzoom: 13, layout: { 'icon-image': ['concat', 's-punt-', d ? ['match', ['get', 'k'], 'zwart', 'licht', 'donker'] : 'licht', ['case', ['>=', ['get', 'g'], 3], '-2', '-1']], 'icon-size': Z(13, .3, 14, .45, 17, .92), 'icon-rotate': ['get', 'a'], 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-padding': 0 } },
+{ id: 's-punt', type: 'symbol', source: 'baan', filter: ['>=', ['get', 'r'], ['step', ['zoom'], 3, 14, 2, 15, 1, 16, 0]], minzoom: 13, layout: { 'icon-image': ['concat', 's-punt-', d ? ['match', ['get', 'k'], 'zwart', 'licht', 'donker'] : 'licht', ['case', ['>=', ['get', 'g'], 3], '-2', '-1']], 'icon-size': Z(13, ['case', ['has', 'n'], .2, .3], 14, ['case', ['has', 'n'], .28, .45], 17, ['case', ['has', 'n'], .5, .92]), 'icon-rotate': ['get', 'a'], 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-padding': 0 } },
       ];
     },
-    verf: d => ({ ...oud, ...band(strak), 'piste-deels': { 'line-color': d ? ['match', ['get', 'k'], 'zwart', '#fff', '#07101f'] : '#fff', 'line-width': Z(12, 1.2, 14, 2.6, 17, 6.5) } }),
+    verf: d => ({ ...oud, ...stil(d, 1.45), ...band(strak), 'piste-deels': { 'line-color': d ? ['match', ['get', 'k'], 'zwart', '#fff', '#07101f'] : '#fff', 'line-width': Z(12, 1.2, 14, 2.6, 17, 6.5) } }),
   },
   {
     id: 'avond', naam: 'Avond', uitleg: 'Verlichte pistes in de nacht. De kaart wordt donker.', nacht: true,
@@ -158,7 +161,7 @@ export const STIJLEN = [
         { id: 's-lamp', type: 'symbol', source: 'pistes', filter: ['all', open, ['!=', ['get', 'k'], 'geen']], minzoom: 13.2, layout: { 'symbol-placement': 'line', 'symbol-spacing': 64, 'icon-image': 's-lamp', 'icon-size': Z(13.2, .34, 15, .8, 17, 1.5), 'icon-offset': [0, -10], 'icon-allow-overlap': true, 'icon-ignore-placement': true }, paint: { 'icon-opacity': ZL(13.2, 0, 13.8, 1) } },
       ];
     },
-    verf: () => ({ ...oud, 'piste-deels': { 'line-color': ['match', ['get', 'k'], 'zwart', '#fff', '#050a18'], 'line-width': Z(12, 1.6, 14, 3, 17, 7) }, grond: { 'background-color': '#0e1a3c' }, rand: { 'line-color': '#0e1a3c' }, buiten: { 'fill-color': '#0e1a3c' }, relief: { 'raster-brightness-max': .34, 'raster-opacity': .42, 'raster-saturation': .1, 'raster-contrast': .2 } }),
+    verf: () => ({ ...oud, 'piste-niet-rand': { 'line-color': '#0e1a3c', 'line-width': NIET(1.4, 1.05) }, 'piste-niet': { 'line-color': bleek({ groen: '#17e07a', blauw: '#2b8cff', rood: '#ff3b46', zwart: '#cfdcff', vrij: '#ff9420', geen: '#8ea0bd' }, '#14224a', .34), 'line-width': NIET(0, 1.05) }, 'piste-deels': { 'line-color': ['match', ['get', 'k'], 'zwart', '#fff', '#050a18'], 'line-width': Z(12, 1.6, 14, 3, 17, 7) }, grond: { 'background-color': '#0e1a3c' }, rand: { 'line-color': '#0e1a3c' }, buiten: { 'fill-color': '#0e1a3c' }, relief: { 'raster-brightness-max': .34, 'raster-opacity': .42, 'raster-saturation': .1, 'raster-contrast': .2 } }),
   },
 ];
 
@@ -195,4 +198,8 @@ function voorbeeld(id) {
   }).join('');
   return `<svg viewBox="0 0 ${W} ${H}" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="${W}" height="${H}" fill="${n ? '#17233f' : '#f1f5fb'}"/><path d="M0 40L30 22 52 34 80 8 112 30V86H0z" fill="${n ? '#1c2b4d' : id === 'panorama' ? '#dbe6fa' : '#e3ebf6'}"/><path d="${boom}" fill="${n ? '#0f1a30' : id === 'panorama' ? '#3f8f68' : '#6d9385'}"/>${l}</svg>`;
 }
+// wat een lijn over open en dicht zegt, met dezelfde vier lijnen als op de kaart
+export const lijnUitleg = d => { const k = d ? NACHT.blauw : KLEUR.blauw, r = d ? '#0a0f19' : '#fff', L = (w, c, x = '') => `<path d="M4 7h30" stroke="${c}" stroke-width="${w}" ${x}/>`, s = [
+  ['Open', L(8, r) + L(5, k)], ['Deels open', L(8, r) + L(5, k) + L(1.5, '#fff', 'stroke-dasharray="4.5 4.5" stroke-linecap="butt"')], ['Dicht', L(6, r, 'stroke-linecap="butt"') + L(3.4, k, 'stroke-dasharray="3 4" stroke-linecap="butt"')], ['Niet gemeld', L(5, r) + L(3, bleek({ blauw: k, geen: k }, d ? '#1d2a48' : '#ffffff', d ? .34 : .38)[3])]];
+  return `<div class="lijnen" role="group" aria-label="Wat de lijnen betekenen">${s.map(([n, p]) => `<span><svg viewBox="0 0 38 14" fill="none" stroke-linecap="round" aria-hidden="true">${p}</svg>${n}</span>`).join('')}</div><p class="bij na">Niet gemeld: het station zegt niet of die piste open is. Kijk dan op het bord.</p>`; };
 export const stijlRij = () => { const k = stijlKeuze(); return `<div class="stijlen">${STIJLEN.map(s => `<button data-do="stijl:${s.id}" aria-pressed="${s.id === k}">${voorbeeld(s.id)}<b>${s.naam}</b></button>`).join('')}</div><p class="bij na">${vind(k).uitleg}</p>`; };

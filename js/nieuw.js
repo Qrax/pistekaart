@@ -9,7 +9,7 @@ import { hoe } from './meldingen.js';
 import { themaKeuze, kiesThema, isDonker } from './thema.js';
 import { GB, GEBIEDEN } from './gebied.js';
 import { feedbackRij } from './feedbackscherm.js';
-export const NIEUW = 26; // elke update met iets nieuws: een hoger, en hieronder een blokje uit(nummer, [...]) erbij
+export const NIEUW = 27; // elke update met iets nieuws: een hoger, en hieronder een blokje uit(nummer, [...]) erbij
 
 export function maakNieuw(x) {
   const { $, D, S, F, toon, vak, icoon, doe, wacht } = x, el = $('#tour'); let i = -1, terug = null;
@@ -28,12 +28,15 @@ export function maakNieuw(x) {
   const linga = async s => { doe('open:p:' + piste().id); await wacht(500); document.querySelector(s)?.scrollIntoView({ block: 'center' }); };
   // elk onderdeel weet in welke update het kwam. De laatste update staat voorop en daarbinnen het belangrijkste eerst: in die volgorde laat Harry het zien
   const uit = (v, l) => l.map(q => Object.assign(q, { v }));
-  const ALLES = [...uit(26, [
+  const ALLES = [...uit(27, [
+    ...(GB.winterfoto ? [['berg', '#1f9fd1', 'Winterfoto', 'Echte satellietbeelden met witte bergen onder de pistes. Kies Winterfoto bij Kaartlagen. Het is niet de sneeuw van vandaag.', '#knoppen [data-do=filter]', async () => { const was = F.sat; terug = () => { if (was !== 'winter') doe('satstil:' + (was ? 1 : 0)); }; doe('dicht'); await doe('satstil:winter'); x.map.easeTo({ center: GB.foto_kijk, zoom: 13, duration: 900 }); }]] : []),
+    ['piste', '#0a6ae0', 'Pistes nagelopen', 'Er kloppen meer namen, kleuren en lengtes. Een dunne, bleke piste meldt het station niet. Wat elke lijn betekent staat bij Kaartlagen.', ['.lijnen', '.stijlen'], () => doe('filter')],
+    ['wijs', '#5e5ce6', 'Geef je feedback', 'Werkt er iets niet of heb je een idee? Schrijf het op en tik in de app aan wat je bedoelt. Er gaat een plaatje mee, zonder je plek of je thuis. Een foto kan ook.', '.fb-twee', () => doe('feedback'), () => x.kan('feedback')],
+  ]), ...uit(26, [
     ['klok', '#ef7d00', 'Lange rij bij de lift?', 'Tik op een lift en zet hoe lang je in de rij stond. Je route rekent er dan mee. Mijn dag meet nu ook een rij van drie kwartier.', '[data-do^="rijzet:"]', () => doe('liftvoorbeeld'), () => x.kan('liftvoorbeeld')],
     ['berg', '#0071e3', 'Witte kaart in het donker', 'Is de app donker, dan kan de kaart nu toch wit. Zet Witte kaart aan bij Kaartlagen.', '[data-do="witkaart"]', () => doe('filter'), () => isDonker() && !F.sat],
   ]), ...uit(25, [
     ['helpdesk', '#0071e3', 'Vraag het Harry', 'Tik op het vraagteken en stel je vraag over de app, getypt of ingesproken. Hij antwoordt ook zonder internet en laat zien waar het zit.', '#hdveld', () => doe('helpdesk:rond'), () => x.kan('helpdesk')],
-    ['praatje', '#5e5ce6', 'Geef je feedback', 'Werkt er iets niet of heb je een idee? Schrijf het hier op. Zonder internet blijft het staan tot je weer bereik hebt.', '.fb-veld', () => doe('feedback'), () => x.kan('feedback')],
   ]), ...uit(24, [
     ['zonwolk', '#1f7fd1', 'Al het weer bij elkaar', 'Op de kaart staat hoe koud het is. Tik erop voor het weer per uur en per dag, de zon, de mist, de sneeuw en de webcams.', '.weer, .wr-k', () => doe('weer'), () => x.kan('weer')],
     ['meer', '#0071e3', 'Meer bij de drie puntjes', 'Licht of donker, grotere letters, updates en hulp van Harry staan nu bij elkaar.', '#inhoud [data-do^="thema:"]', () => doe('meer'), () => x.kan('meer')],
@@ -74,7 +77,7 @@ export function maakNieuw(x) {
     ['speel', '#a957d6', 'Speel je dag af', 'Kijk je hele dag terug op de kaart. Paars is waar je reed, donkerder is harder. Met Deel maak je er een plaatje van.', '#speler', async () => { await dagje(); await wacht(500); if (S.speelMag?.()) doe('speel'); }, heeftDag],
     ['dag', '#1f9d4d', 'Alle dagen', 'Je hele week bij elkaar, met een grafiek en een kopie om te bewaren.', null, () => doe('dagen'), heeftDag],
     ['huis', '#ef7d00', 'Naar huis', 'Zeg een keer waar je slaapt. Daarna plan je met een tik de weg terug, en zie je hoe laat je uiterlijk weg moet.', '[data-do=huis].opt, [data-do="kies:thuis"]', () => doe('rt:route')],
-    ...(GB.satelliet ? [['web', '#1f9fd1', 'Satelliet', 'Luchtfoto onder de pistes, zodat je beter ziet waar je bent. Aan en uit zit onder dit knopje.', '#knoppen [data-do=filter]', async () => { const was = !!F.sat; terug = () => { if (!was) doe('satstil:0'); }; doe('dicht'); await doe('satstil:1'); x.map.easeTo({ center: GB.foto_kijk, zoom: 13.5, duration: 900 }); }]] : []),
+    ...(GB.satelliet ? [['web', '#1f9fd1', 'Satelliet', 'Luchtfoto onder de pistes, zodat je beter ziet waar je bent. Aan en uit zit onder dit knopje.', '#knoppen [data-do=filter]', async () => { const was = F.sat; terug = () => { if (was !== true) doe('satstil:' + (was || 0)); }; doe('dicht'); await doe('satstil:1'); x.map.easeTo({ center: GB.foto_kijk, zoom: 13.5, duration: 900 }); }]] : []),
     ['bewaar', '#0071e3', 'Bewaren', 'Bewaar een piste, lift of restaurant. Die staat daarna bovenaan als je zoekt.', '[data-do^="ster:"]', () => doe('open:p:' + Math.max(0, D.pd.pistes.findIndex(p => p.naam === 'Le Linga')))],
     ...(GEBIEDEN.length > 1 ? [['berg', '#7d6b5d', 'Andere skigebieden', 'De kaart werkt nu ook in ' + GEBIEDEN.filter(g => g.id !== GB.id).map(g => g.naam).join(' en ') + '. Je favorieten en dagen blijven per gebied apart.', '[data-do^="gebied:"]', () => doe('gebieden')]] : []),
   ])];

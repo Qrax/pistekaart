@@ -9,7 +9,7 @@ export const AI = { titel: 'Harry laten meedenken?', tekst: 'Je vraag gaat dan n
 export const zetVraag = f => { stel = f; }; // app.js geeft hier zijn eigen vraagvenster
 
 // De Worker doet ook de feedback en kan zonder Claude draaien. Of vragen aanstaat zegt hij zelf; daar kijken we hoogstens eens per uur naar, zonder iets mee te sturen
-const kan = () => !!HULP && !!G.sleutel && niet !== G.sleutel, aan = () => haal('hulpaan', null)?.aan === true, zetAan = a => bewaar('hulpaan', { aan: a, t: Date.now() });
+const kan = () => !!HULP && !globalThis.DEMO_CODE && !!G.sleutel && niet !== G.sleutel, aan = () => haal('hulpaan', null)?.aan === true, zetAan = a => bewaar('hulpaan', { aan: a, t: Date.now() });
 const kijk = () => kijkt ||= (async () => { keekT = Date.now(); const c = new AbortController(), tm = setTimeout(() => c.abort(), 4000); try { const r = await fetch(HULP + '/versie', { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: c.signal }); if (r.ok) zetAan((await r.json()).aan === true); } catch { /* dan blijft het zoals het was */ } finally { clearTimeout(tm); kijkt = null; } })();
 const oud = () => navigator.onLine && Date.now() - keekT > RUST && !(Math.abs(Date.now() - (haal('hulpaan', null)?.t || 0)) < UUR);
 

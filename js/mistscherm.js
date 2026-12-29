@@ -87,7 +87,7 @@ export function maakMist({ D, S, F, map, toon, tabAan, melding, schakel, seg, ti
   const vraagBeeld = () => { vuil = true; if (!beeld) beeld = requestAnimationFrame(teken); };
   function teken() { beeld = 0; if (!Z.aan) return; toonTijd(); if (vuil && Z.T) { vuil = false; Z.B = heeft(M, Z.dag) ? Z.T(M, Z.dag, Z.min) : Z.B?.fill(0) || null; laag.ververs(true); map.triggerRepaint(); } }
   const zet = (m, zelf) => { Z.min = klem(m, MIN, MAX); if (!zelf) Z.nu = false; vraagBeeld(); };
-  const laag = maakLaag(() => ({ V: Z.V, B: Z.B, tint: TINT[F.sat ? 'foto' : map.nacht_ ? 'nacht' : 'licht'], aan: Z.kracht, zoom: map.getZoom() }), e => { console.warn(e); Z.mis = true; });
+  const laag = maakLaag(() => ({ V: Z.V, B: Z.B, tint: TINT[F.sat === true ? 'foto' : map.nacht_ ? 'nacht' : 'licht'], aan: Z.kracht, zoom: map.getZoom() }), e => { console.warn(e); Z.mis = true; });
   const rustig = matchMedia('(prefers-reduced-motion: reduce)'), LEEG = id => ({ id, type: 'custom', render() {} });
   function verschijn() { const t0 = performance.now(), stap = t => { if (!Z.aan) return; Z.kracht = rustig.matches ? 1 : klem((t - t0) / 500, 0, 1); laag.ververs(); map.triggerRepaint(); if (Z.kracht < 1) requestAnimationFrame(stap); }; requestAnimationFrame(stap); }
   // de hoogtes komen uit het terreinpakket dat er al is, net als bij de zon. Ze gaan weg als je de laag uitzet

@@ -14,11 +14,11 @@ const meld = () => G.naar.forEach(f => f());
 const wachtNog = () => !!haal('kopienog', null);
 let mut = 0, onderweg = 0; // wijzigingen aan plannen: een stand die intussen is opgevraagd kan nog de oude zijn, die gooien we weg
 
-async function vraagServer(m, pad, d) {
+async function vraagServer(m, pad, d, met = G.sleutel) { // met: de sleutel, soms nog die van een groep waar je al uit bent
   const telt = m !== 'GET' && pad.startsWith('/plan'); if (telt) { mut++; onderweg++; } const c = new AbortController(), tm = setTimeout(() => c.abort(), 12000);
   try {
-    const r = await fetch(GROEP + pad, { method: m, cache: 'no-store', signal: c.signal, headers: { ...(d ? { 'content-type': 'application/json' } : {}), ...(G.sleutel ? { authorization: 'Bearer ' + G.sleutel } : {}) }, body: d ? JSON.stringify(d) : undefined }), j = await r.json().catch(e => { if (r.ok) throw e; return {}; });
-    if (r.status === 401 && G.sleutel) { G.sleutel = null; G.eruit = G.groep?.naam || 'je groep'; elkPlan(l => los(l, G.ik?.id)); slaop(); app(); meld(); } if (!r.ok) throw Object.assign(new Error(j.fout || 'antwoord ' + r.status), { code: r.status, j }); return j;
+    const r = await fetch(GROEP + pad, { method: m, cache: 'no-store', signal: c.signal, headers: { ...(d ? { 'content-type': 'application/json' } : {}), ...(met ? { authorization: 'Bearer ' + met } : {}) }, body: d ? JSON.stringify(d) : undefined }), j = await r.json().catch(e => { if (r.ok) throw e; return {}; });
+    if (r.status === 401 && G.sleutel && met === G.sleutel) { G.sleutel = null; G.eruit = G.groep?.naam || 'je groep'; elkPlan(l => los(l, G.ik?.id)); slaop(); app(); meld(); } if (!r.ok) throw Object.assign(new Error(j.fout || 'antwoord ' + r.status), { code: r.status, j }); return j;
   } catch (e) { if (e.name === 'AbortError') throw new Error('geen antwoord'); throw e; // een DOMException heeft zelf ook een code, en die is niet van de server
   } finally { clearTimeout(tm); if (telt) { mut++; onderweg--; } }
 }
@@ -29,12 +29,30 @@ app();
 
 export const namen = code => vraagServer('POST', '/in', { code }); // { groep, leden }
 const netjes = c => c.toUpperCase().replace(/[^A-Z0-9]/g, '');
+// ---------- wat de server nog moet horen van een groep waar je al uit bent. Zonder verbinding blijft het staan en gaat het mee zodra het kan (ververs), met de sleutel van toen
+const laterWeg = (s, l) => bewaar('laterweg', [...haal('laterweg', []), { s, l, t: Date.now(), d: G.stand?.scheef || 0 }].slice(-12));
+export const nogWeg = () => haal('laterweg', []).length > 0;
+let ruimt = null;
+const ruimOp = () => ruimt ||= (async () => {
+  await null; for (let n = 0, q; n < 60 && (q = haal('laterweg', [])[0]); n++) {
+    // later pas: dan alleen de plek van toen, niet een nieuwere van je andere telefoon. Drie minuten speling, want de klok van de server loopt niet gelijk
+    const [m, p] = q.l[0], laat = p === '/plek' && Date.now() - q.t > 180e3 ? '?t=' + Math.round(q.t - q.d + 180e3) : '', c = await vraagServer(m, p + laat, m === 'POST' ? {} : null, q.s).then(() => 200, e => e.code || 0);
+    if (!c || c === 429 || c >= 500) return; bewaar('laterweg', haal('laterweg', []).flatMap(x => x.s !== q.s || x.t !== q.t ? [x] : c === 401 || q.l.length < 2 ? [] : [{ ...x, l: q.l.slice(1) }])); // 401: die sleutel is al weg
+  }
+})().finally(() => { ruimt = null; });
+/* De sleutel voor deze telefoon maken we hier, en we bewaren hem tot het antwoord er is. Valt dat weg, dan herkent de server je bij de volgende poging. Doe je daarna iets anders,
+   dan ruimen we de eerste poging op: de groep die niemand kent, of de naam die je toch niet koos. Tik je die naam nu zelf aan in de lijst, dan blijft hij natuurlijk staan. */
+async function poging(...w) {
+  const k = JSON.stringify(w); let was = haal('poging', null); if (was && [G, ...anders()].some(a => a.sleutel === was.s)) was = null; // in een ander tabblad gelukt
+  let nu = was; if (was?.k !== k) { if (was) { const [soort, code] = JSON.parse(was.k); laterWeg(was.s, [soort === 'groep' ? ['DELETE', '/groep'] : soort === 'nieuw' && !(w[0] === 'lid' && w[1] === code) ? ['DELETE', '/ik'] : ['POST', '/uit']]); } nu = { k, s: [...crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, '0')).join('') }; bewaar('poging', nu); }
+  await ruimOp(); return nu.s; // eerst weg wat nog weg moest: anders wacht je op een ja van de telefoon waarop je net uitlogde, en dat is deze
+}
 // wie: het nummer van een naam uit de lijst, of { naam, bord } voor een nieuwe
-export async function login(code, wie) { const r = await vraagServer('POST', '/in', typeof wie === 'object' ? { code, nieuw: wie } : { code, lid: wie }); if (!G.sleutel) eigenWeg(); await parkeer(); erin({ ...r, code: netjes(code) }); return r.kopie; }
+export async function login(code, wie) { const nw = typeof wie === 'object', c = netjes(code), sleutel = await poging(...(nw ? ['nieuw', c, wie.naam, !!wie.bord] : ['lid', c, wie])), r = await vraagServer('POST', '/in', nw ? { code, nieuw: wie, sleutel } : { code, lid: wie, sleutel }); if (!G.sleutel) eigenWeg(); await parkeer(); erin({ ...r, code: c }); return r.kopie; }
 // een telefoon die onder jouw naam binnenkwam: 'dat ben ik' (true) of 'haal weg' (false)
 export async function telefoon(id, goed) { await vraagServer(goed ? 'PUT' : 'DELETE', '/telefoon/' + id, goed ? {} : null); if (G.stand) G.stand.telefoons = G.stand.telefoons?.filter(t => t.id !== id); meld(); }
-export async function maak(naam, ik) { const r = await vraagServer('POST', '/groep', { naam, ik }); await parkeer(); erin(r); }
-function erin(r) { Object.assign(G, { sleutel: r.sleutel, ik: r.ik, code: r.code || null, groep: r.groep || null, deel: !!r.deel, totalen: !!r.totalen, wegplan: r.wegplan || [], wis: r.wis || [], nog: r.nog || [], kopieT: r.kopieT || 0, wacht: r.wacht || 0, stand: null, fout: null, eruit: null }); bewaar('kopienog', null); bewaar('groepen', anders().filter(q => q.ik.id !== r.ik.id)); slaop(); bewaar('groepstand', null); app(); }
+export async function maak(naam, ik) { const r = await vraagServer('POST', '/groep', { naam, ik, sleutel: await poging('groep', naam, ik.naam, !!ik.bord) }); await parkeer(); erin(r); }
+function erin(r) { Object.assign(G, { sleutel: r.sleutel, ik: r.ik, code: r.code || null, groep: r.groep || null, deel: !!r.deel, totalen: !!r.totalen, wegplan: r.wegplan || [], wis: r.wis || [], nog: r.nog || [], kopieT: r.kopieT || 0, wacht: r.wacht || 0, stand: null, fout: null, eruit: null }); bewaar('poging', null); bewaar('kopienog', null); bewaar('groepen', anders().filter(q => q.ik.id !== r.ik.id)); slaop(); bewaar('groepstand', null); app(); }
 
 // ---------- meer dan een groep: er is er steeds een actief, de rest staat klaar op je telefoon
 export const anders = () => haal('groepen', []);
@@ -44,7 +62,7 @@ const elkPlan = f => { for (const g of GEBIEDEN) { const l = haal('plannen', nul
 const losKopie = (k, id) => ({ ...k, ...(k.plannen ? { plannen: los(k.plannen, id) } : {}), ...(k.gebied ? { gebied: Object.fromEntries(Object.entries(k.gebied).map(([g, v]) => [g, losKopie(v, id)])) } : {}) });
 const kopieBij = (k, n) => { for (const q of SYNC) if (n[q] != null) k[q] = k[q] ? samenvoegen[q](k[q], n[q]) : n[q]; for (const g of Object.keys(n.gebied || {})) (k.gebied ||= {})[g] = kopieBij(k.gebied[g] || {}, n.gebied[g]); return k; };
 async function parkeer() {
-  if (!G.sleutel) return; await stuurPlannen(); await vraagServer('DELETE', '/plek').catch(() => {}); if (!G.sleutel) return; const { sleutel, ik, code, groep, deel, totalen, wegplan, wis, nog, kopieT, wacht: w } = G;
+  if (!G.sleutel) return; await stuurPlannen(); if (!G.sleutel) return; laterWeg(G.sleutel, [['DELETE', '/plek']]); await ruimOp(); if (!G.sleutel) return; const { sleutel, ik, code, groep, deel, totalen, wegplan, wis, nog, kopieT, wacht: w } = G;
   bewaar('groepen', [{ sleutel, ik, code, groep, deel, totalen, wegplan, wis, nog, kopieT, wacht: w }, ...anders().filter(q => q.ik.id !== ik.id)]); elkPlan(l => los(l, ik.id)); G.sleutel = null;
 }
 export async function wissel(id) { const r = anders().find(q => q.ik.id === id); if (!r) return; await parkeer(); erin(r); herdeel(); meld(); await ververs(); }
@@ -59,15 +77,20 @@ export async function googleIn(token, geheim) {
 }
 export async function googleKoppel(token, geheim) { await vraagServer('POST', '/google/koppel', { token, geheim }); if (G.groep) G.groep.google = 1; slaop(); }
 export async function googleLos() { await vraagServer('DELETE', '/google'); if (G.groep) G.groep.google = 0; slaop(); }
-export async function loguit(alles, klaar) { const wie = G.ik?.id, nieuw = wachtNog(); if (!alles && !klaar) await stuurPlannen(); try { if (klaar) { /* de groep bestaat al niet meer */ } else { if (!alles) await vraagServer('DELETE', '/plek'); await vraagServer(alles ? 'DELETE' : 'POST', alles ? '/ik' : '/uit', alles ? null : {}); } } catch (e) { if (alles && e.code !== 401) throw e; } Object.assign(G, { sleutel: null, ik: null, groep: null, eruit: null, deel: false, totalen: false, stand: null, wegplan: [], wis: [], nog: [], kopieT: 0, wacht: 0 }); slaop(); bewaar('groepstand', null); bewaar('weg', {});
+export async function loguit(alles, klaar) { const wie = G.ik?.id, nieuw = wachtNog(); if (alles && !klaar) try { await vraagServer('DELETE', '/ik'); } catch (e) { if (e.code !== 401) throw e; }
+  if (!alles && !klaar) { // wat je al wiste of uitzette gaat ook nog mee; stond je nog bij 'ben jij dit?', dan is die plek niet van jou
+    await stuurPlannen(); G.deel = false; app(); if (G.sleutel) { laterWeg(G.sleutel, [...G.wis.filter(k => k !== 'deel').map(k => ['DELETE', wisPad(k)]), ...G.wegplan.map(id => ['DELETE', '/plan/' + id]), ...(nieuw ? [] : [['DELETE', '/plek']]), ['POST', '/uit']]); await ruimOp(); }
+  }
+  Object.assign(G, { sleutel: null, ik: null, groep: null, eruit: null, deel: false, totalen: false, stand: null, wegplan: [], wis: [], nog: [], kopieT: 0, wacht: 0 }); slaop(); bewaar('groepstand', null); bewaar('weg', {});
   // je plannen blijven op de telefoon; 'was' = van wie ze gedeeld waren, zodat ze bij opnieuw inloggen weer meedoen
   bewaar('kopienog', null); if (!nieuw) elkPlan(l => l.map(p => p.groep ? { ...p, groep: false, vuil: !alles && p.vuil, was: alles ? undefined : wie } : p)); app(); meld(); }
-export async function zetDeel(k, aan) { G[k] = aan; if (k === 'totalen' && G.ik) zetPistes(aan); G.wis = G.wis.filter(w => w !== k && (aan || k !== 'totalen' || !w.startsWith('dag:'))); if (!aan) { G.wis.push(k); if (k === 'totalen') G.nog = []; } slaop(); app(); meld(); if (!aan) await wisNog().catch(() => {}); }
+export async function zetDeel(k, aan) { G[k] = aan; if (k === 'totalen' && G.ik) zetPistes(aan); G.wis = G.wis.filter(w => w !== k && (aan || k !== 'totalen' || !/^(dag|zelf):/.test(w))); if (!aan) { G.wis.push(k); if (k === 'totalen') G.nog = []; } slaop(); app(); meld(); if (!aan) await wisNog().catch(() => {}); }
 // uitgezet zonder internet: dan wissen we het op de server zodra het weer kan
-let wist = null; const wisPad = k => k === 'deel' ? '/plek' : k === 'totalen' ? '/dagen' : '/dag/' + k.slice(4);
+let wist = null; const wisPad = k => k === 'deel' ? '/plek' : k === 'totalen' ? '/dagen' : '/dag/' + k.slice(-10);
 // een telefoon op proef mag niet alle dagen van dit account wissen: die haalt alleen weg wat hij er zelf neerzette, de laatste tien dagen (deelalles in samen.js)
-const hierVan = () => Object.keys(haal('dagsom', {})).filter(d => Date.parse(dag(new Date())) - Date.parse(d) < 10 * 864e5).map(d => 'dag:' + d);
-const wisNog = () => wist ||= (async () => { await null; const sl = G.sleutel; for (let k; (k = G.wis[0]) && G.sleutel === sl;) { let dan = []; await vraagServer('DELETE', wisPad(k)).catch(e => { if (e.code === 403 && k === 'totalen') dan = hierVan(); else if (![400, 404].includes(e.code)) throw e; }); if (G.sleutel !== sl) return; G.wis = [...new Set([...G.wis.filter(w => w !== k), ...dan])]; slaop(); } })().finally(() => { wist = null; });
+const hierVan = () => Object.keys(haal('dagsom', {})).filter(d => Date.parse(dag(new Date())) - Date.parse(d) < 10 * 864e5).map(d => 'zelf:' + d);
+// en een losse dag die je andere telefoon er neerzette wist hij pas na het ja (404 met wacht): die blijft tot dan staan, de rest gaat gewoon door
+const naJa = new Set(), wisNog = () => wist ||= (async () => { await null; const sl = G.sleutel; for (let k; (k = G.wis.find(w => !(G.wacht && naJa.has(sl + w)))) && G.sleutel === sl;) { let dan = []; await vraagServer('DELETE', wisPad(k)).catch(e => { if (e.code === 403 && k === 'totalen') dan = hierVan(); else if (e.code === 404 && e.j?.wacht && k.startsWith('dag:')) { G.wacht = 1; naJa.add(sl + k); dan = [k]; } else if (![400, 404].includes(e.code)) throw e; }); if (G.sleutel !== sl) return; G.wis = [...new Set([...G.wis.filter(w => w !== k), ...dan])]; slaop(); } })().finally(() => { wist = null; });
 export const zetIk = d => vraagServer('PUT', '/ik', d).then(() => { if (d.bord != null) { G.ik.bord = d.bord ? 1 : 0; slaop(); } }).catch(() => {});
 
 export const deelTijd = () => { const n = nuSec(); return n >= 8 * 3600 && n < 19 * 3600; };
@@ -93,7 +116,7 @@ function stuurDagen() {
       await wisNog();
       for (let d; (d = G.nog[0]) && G.totalen && G.sleutel === sl;) {
         const som = lees(d), { p, val, ...cijfers } = som || {}; if (som) await vraagServer('PUT', '/dag/' + d, deeltPistes() ? som : cijfers).catch(e => { if (![400, 404, 413].includes(e.code)) throw e; }); // die neemt de server nooit aan: niet blijven proberen
-        if (G.sleutel === sl && JSON.stringify(lees(d)) === JSON.stringify(som)) { G.nog = G.nog.filter(x => x !== d); slaop(); }
+        if (G.sleutel === sl && JSON.stringify(lees(d)) === JSON.stringify(som)) { G.nog = G.nog.filter(x => x !== d); if (som) G.wis = G.wis.filter(w => w !== 'dag:' + d); /* gewist, maar hij is er weer */ slaop(); }
       }
     } catch { /* later nog eens */ } finally { stuurt = null; }
   })();
@@ -131,7 +154,7 @@ export function stuurPlannen() {
 }
 export { vraagServer };
 let haalt = null;
-export function ververs() { if (!G.sleutel || !navigator.onLine || wachtNog()) return Promise.resolve(false); return haalt ||= haalStand().finally(() => { haalt = null; }); }
+export function ververs() { if (navigator.onLine && nogWeg()) ruimOp(); if (!G.sleutel || !navigator.onLine || wachtNog()) return Promise.resolve(false); return haalt ||= haalStand().finally(() => { haalt = null; }); }
 async function haalStand() {
   const sl = G.sleutel;
   try { // de tijden van de server gaan hier naar de klok van deze telefoon (scheef)

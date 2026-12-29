@@ -119,7 +119,7 @@ export function maakJacht(x) {
   // met een route op de kaart gaat de laag even weg: dan telt alleen de weg
   const route = () => document.body.classList.contains('heeft-route'), aan = () => (F.jacht && !route() || BLADEN.includes(bladOp())) && !dagOp;
   function kleur() {
-    const n = !!map.nacht_, sat = !!F.sat, K = n || sat ? { ...KLEUR, ...NACHT } : KLEUR, k = ['match', ['get', 'k'], ...TELT.flatMap(q => [q, K[q]]), K.geen]; for (const l of ['jacht', 'jacht-dicht']) map.setPaintProperty(l, 'line-color', k); map.setPaintProperty('jacht-keuze-lijn', 'line-color', ['match', ['get', 'k'], ...[...TELT, 'vrij', 'geen'].flatMap(q => [q, K[q]]), n || sat ? '#d3dce9' : '#33425c']);
+    const n = !!map.nacht_, sat = F.sat === true, K = n || sat ? { ...KLEUR, ...NACHT } : KLEUR, k = ['match', ['get', 'k'], ...TELT.flatMap(q => [q, K[q]]), K.geen]; for (const l of ['jacht', 'jacht-dicht']) map.setPaintProperty(l, 'line-color', k); map.setPaintProperty('jacht-keuze-lijn', 'line-color', ['match', ['get', 'k'], ...[...TELT, 'vrij', 'geen'].flatMap(q => [q, K[q]]), n || sat ? '#d3dce9' : '#33425c']);
     map.setPaintProperty('jacht-waas', 'background-color', n || sat ? '#0b111c' : '#eef3f9'); map.setPaintProperty('jacht-waas', 'background-opacity', n ? .48 : sat ? .4 : .58);
     map.setPaintProperty('jacht-rand', 'line-color', n || sat ? ['match', ['get', 'k'], 'zwart', '#f3f6fb', n ? '#0a0f19' : '#fff'] : '#fff'); map.setPaintProperty('jacht-gloed', 'line-opacity', n || sat ? .66 : .85);
   }
@@ -136,7 +136,7 @@ export function maakJacht(x) {
   // ---------- er komt een piste bij: hij wordt op de kaart getrokken, met een kaartje erbij. Geen geluid, en niet als je iets aan het afspelen bent
   let trek = 0;
   function trekLijn(is) {
-    cancelAnimationFrame(trek); const l = is.slice(0, 12).map(i => { const p = D.pd.pistes[L.l[i].id], c = hoofdlijn(D.pd, p); return { k: (map.nacht_ || F.sat ? NACHT : KLEUR)[p.kleur], c, m: c.reduce((a, q) => a + q.length, 0) }; }), bron = map.getSource('jacht-nieuw'), t0 = performance.now(), DUUR = stil() ? 0 : 1500, NA = 1800;
+    cancelAnimationFrame(trek); const l = is.slice(0, 12).map(i => { const p = D.pd.pistes[L.l[i].id], c = hoofdlijn(D.pd, p); return { k: (map.nacht_ || F.sat === true ? NACHT : KLEUR)[p.kleur], c, m: c.reduce((a, q) => a + q.length, 0) }; }), bron = map.getSource('jacht-nieuw'), t0 = performance.now(), DUUR = stil() ? 0 : 1500, NA = 1800;
     const zet = d => bron.setData(fc(l.flatMap(({ k, c, m }) => { let n = Math.max(2, Math.ceil(m * d)); return c.flatMap(q => { const s = q.slice(0, Math.max(0, n)); n -= q.length; return s.length > 1 ? [lijn(s, { k })] : []; }); })));
     let vol = false; const stap = nu => { const t = nu - t0, d = DUUR ? Math.min(1, t / DUUR) : 1; if (!vol) { zet(1 - (1 - d) ** 2.2); vol = d >= 1; } map.setPaintProperty('jacht-nieuw-gloed', 'line-opacity', t < DUUR ? .9 : Math.max(0, .9 * (1 - (t - DUUR) / NA))); if (t < DUUR + NA) trek = requestAnimationFrame(stap); else bron.setData(fc([])); }; trek = requestAnimationFrame(stap);
   }

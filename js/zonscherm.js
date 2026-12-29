@@ -176,7 +176,7 @@ export function maakZon({ D, S, F, map, melding, schakel, sluit, toonEten, haalW
     beeld = 0; if (!Z.aan) return; toonTijd(); if (duur > 45 && t - laatst < duur * 1.5) { beeld = requestAnimationFrame(teken); return; }
     laatst = t; laag.ververs(true); map.triggerRepaint(); requestAnimationFrame(q => { duur = duur * .7 + klem(q - t, 8, 400) * .3; }); clearTimeout(tekst); tekst = setTimeout(merkEten, Z.speel ? 0 : 90);
   }
-  const nacht = () => !!map.nacht_, laag = maakLaag(() => ({ nu: Z.min, zon: hoek(Z.min), tint: TINT[F.sat ? 'foto' : nacht() ? 'nacht' : 'licht'], wolk: klem(((wolk(Z.dag, Z.min) ?? 0) - 35) / 60, 0, 1), aan: Z.kracht, zoom: map.getZoom() }), e => { console.warn(e); Z.klaar = 'mis'; });
+  const nacht = () => !!map.nacht_, laag = maakLaag(() => ({ nu: Z.min, zon: hoek(Z.min), tint: TINT[F.sat === true ? 'foto' : nacht() ? 'nacht' : 'licht'], wolk: klem(((wolk(Z.dag, Z.min) ?? 0) - 35) / 60, 0, 1), aan: Z.kracht, zoom: map.getZoom() }), e => { console.warn(e); Z.klaar = 'mis'; });
   function glij(naar, ms = 450) { const van = Z.min, t0 = performance.now(); cancelAnimationFrame(Z.glij); if (rustig.matches) return zet(naar, true); const stap = t => { const f = klem((t - t0) / ms, 0, 1), g = 1 - (1 - f) ** 3; zet(van + (naar - van) * g, true); if (f < 1 && Z.aan) Z.glij = requestAnimationFrame(stap); }; Z.glij = requestAnimationFrame(stap); }
   const rustig = matchMedia('(prefers-reduced-motion: reduce)');
   function verschijn() { const t0 = performance.now(), van = Z.kracht, stap = t => { Z.kracht = rustig.matches ? 1 : klem(van + (t - t0) / 500, 0, 1); laag.ververs(); map.triggerRepaint(); if (Z.kracht < 1 && Z.aan) requestAnimationFrame(stap); }; if (van < 1) requestAnimationFrame(stap); }

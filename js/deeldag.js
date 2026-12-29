@@ -238,7 +238,7 @@ export function maakDeelDag(x) {
     const r = rit(Spoor.klaar, TEMPO); if (r.pt.length < 2) return melding('Deze dag speelde zich alleen rond Thuis af. Dat delen we niet.'); return deel(mijnDag(Spoor.klaar, r));
   }
   async function deel(b) {
-    if (bezig) return nogBezig(); const k = b.id + b.merk + map.getPaintProperty('grond', 'background-color') + map.getLayoutProperty('sat15', 'visibility'); if (k !== sleutel_) { kaarten = new Map(); filmWeg(); sleutel_ = k; }
+    if (bezig) return nogBezig(); const k = b.id + b.merk + map.getPaintProperty('grond', 'background-color') + (map.foto_ || ''); if (k !== sleutel_) { kaarten = new Map(); filmWeg(); sleutel_ = k; }
     bron = b; d = b.foto; foto = await fotoVan(d) || await fotoRij(b.fotos); soort = 'plaatje'; clearTimeout(wekker); ruim(); return ververs();
   }
   // je reis zonder eigen foto krijgt die van de dagen, hoogstens vier
