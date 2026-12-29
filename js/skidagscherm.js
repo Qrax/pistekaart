@@ -54,7 +54,7 @@ export function maakSkidag(x, y) {
   const mag = p => p.skidag && p.mijn;
   return {
     kop: p => !mag(p) ? '' : `${p.skidag.zegt.map(t => tip(esc(t), '', 'let')).join('')}${p.skidag.begin && !S.thuis ? `<button class="tip wgps" data-do="skthuis:plan">${icoon('huis')}<div>Je dag begint bij ${esc(p.skidag.begin)}. Zeg waar je slaapt, dan gaat hij van huis tot huis.</div></button>` : ''}<div class="kn twee"><button class="k" data-do="skander" aria-live="polite">${bezig ? wacht : `${icoon('wissel')}Andere dag`}</button><button class="k" data-do="skwens">Andere wensen</button></div>`,
-    reden: (p, s) => { const t = p.skidag?.red[s.t + s.id]; return t ? `<small class="reden">${esc(t)}</small>` : ''; },
+    reden: (p, s) => p.skidag?.red[s.t + s.id] || '',
     voet: p => p.skidag ? ' Breedte, sneeuw en hobbels zijn schattingen, en de zon telt alleen als het helder is. Of een restaurant open is weet de kaart niet. De borden en de pistedienst gaan altijd voor.' : '',
     // terug van Thuis instellen: opnieuw maken, nu van huis tot huis
     thuisKlaar() { const n = S.skidagNa; if (!n || S.planNa) return false; S.skidagNa = null; if (n === 'plan' && !S.thuis) return false; if (n === 'blad') { blad(); return true; } setTimeout(() => ander(true), 60); return false; },

@@ -7,6 +7,7 @@ import { maakSkidag } from './skidagscherm.js';
 import { maakAfspreken } from './afspreekscherm.js';
 import * as groep from './groep.js';
 import { maakGroepen } from './groepen.js';
+import { busZin } from './bus.js';
 import { maakMeldingen } from './meldingen.js';
 import { APP, BASIS } from './config.js';
 import { ml, fc, lijn } from './kaart.js';
@@ -49,7 +50,8 @@ export function maakSamen(x) {
   const kort = d => d === vandaag() ? 'Vandaag' : d === dag(new Date(Date.now() + 864e5)) ? 'Morgen' : dagNaam(d, { weekday: 'short', day: 'numeric' });
   const planVan = id => { const p = groep.alle().find(q => q.id === id); return p ? structuredClone(p) : null; };
   const pauzeT = m => m % 60 ? duur(m * 60) : m / 60 + ' uur';
-  const uur = s => minNaarTijd(Math.round(s / 60));
+  const uur = s => minNaarTijd(Math.round(s / 60)), NB = '\u00a0';
+  const vast = n => n.length < 21 && !n.includes(' - ') ? n.replace(/ /g, NB) : n, heel = p => esc(p.stops.reduce((t, s) => s.n ? t.replaceAll(s.n, vast(s.n)) : t, p.naam)); // een korte naam breekt niet middenin af
   // waar de uitkomst van afhangt: zolang dit gelijk blijft hoeft er niets opnieuw gerekend. Nu op de berg telt de tijd ook mee
   const sleutelVan = (p, o) => JSON.stringify([p.stops, p.dag, p.start, p.max, S.thuis?.ll, o.tempo, o.wacht, o.bord, o.geenSleep, o.geenBus, stand.data?.t, o.modus, o.modus === 'nu' && Math.floor(Date.now() / 6e5)]);
   function wijzig(f) { if (!P || (!P.mijn && !P.los)) return; f(P); if (!P.eigenNaam) P.naam = autoNaam(P); sp = null; if (!P.los) groep.planOp(P); toonPlan(); }
@@ -78,10 +80,34 @@ export function maakSamen(x) {
     if (P.stops.length >= 16) return melding('Een plan kan zestien stops hebben.'); open = -1; wijzig(q => q.stops.length > 1 && q.stops.at(-1).thuis && !s.thuis ? q.stops.splice(-1, 0, s) : q.stops.push(s)); // thuis blijft het eind
   }
 
-  function legregel(b, i, vanaf) {
-    if (!b.r) return `<li class="been fout"><span>Hier is geen route gevonden</span></li>`; const r = b.r;
-    const stap = (s, j) => { const p = s.s === SOORT.PISTE && typeof s.ref === 'number' ? D.pd.pistes[s.ref] : null, l = s.s === SOORT.LIFT ? D.liften[s.ref] : null; return `<button class="rij kort" data-do="stap:${vanaf + j}">${l ? vak(l.soort) : s.s === SOORT.PISTE ? bord(p ? kleurVan(p) : 'geen') : vak(s.s === SOORT.BUS ? 'bus' : 'lopen')}<span class="m">${esc(l ? l.naam || SOORTNAAM[l.soort] : p ? pnaam(p) : s.s === SOORT.PISTE ? 'Over het pisteveld' : s.bus ? `${s.bus.lijn}, ${s.bus.elke && !s.bus.eerst ? `elke ${Math.round(s.bus.elke / 60)} min` : uur(s.bus.vertrek ?? 0)} bij ${s.bus.van}` : s.s === SOORT.BUS ? 'Skibus' : 'Lopen')}</span><span class="r cijfer">${duur(s.sec)}</span></button>`; };
-    return `<li class="been ${b.fout ? 'fout' : ''}"><details><summary><span class="cijfer">${duur(r.sec)}</span><span>${[r.liften && `${r.liften} ${r.liften === 1 ? 'lift' : 'liften'}`, r.m > 50 && meters(r.m) + ' piste', r.stappen.some(q => q.s === SOORT.BUS) && ([...new Set(r.stappen.filter(q => q.bus).map(q => esc(q.bus.lijn.replace(/^L/, 'l').replace(/^T/, 't'))))].join(' en ') || 'skibus'), !r.liften && r.m <= 50 && !r.stappen.some(q => q.s === SOORT.BUS) && 'lopen', b.fout === 'laat' && '<b>te laat voor een lift</b>', b.fout === 'dicht' && '<b>er is onderweg iets dicht</b>'].filter(Boolean).join(', ')}</span>${icoon('neer')}</summary>${r.stappen.map(stap).join('')}</details></li>`;
+  // ---------- wat er tussen twee stops gebeurt: een korte regel per lift, bus of piste. Een bus krijgt zijn tijd en haltes, want die mis je
+  const PISTESOORT = { groen: 'Groene piste', blauw: 'Blauwe piste', rood: 'Rode piste', zwart: 'Zwarte piste', vrij: 'Freeride', geen: 'Verbindingsstuk' };
+  const VELDSOORT = { groen: 'Groen pisteveld', blauw: 'Blauw pisteveld', rood: 'Rood pisteveld', zwart: 'Zwart pisteveld', vrij: 'Freeride', geen: 'Pisteveld' };
+  const PLEKSOORT = { eten: 'Eten', wc: 'Toilet', hulp: 'Hulp', winkel: 'Winkel', ski: 'Skiwinkel', bus: 'Bushalte', uitzicht: 'Uitzicht', top: 'Top', col: 'Pas', plaats: 'Dorp' };
+  const wat = (s, l) => s.t === 'p' ? l?.piste ? `${PISTESOORT[kleurVan(l.piste)]}, ${meters(l.m)}` : 'Piste' : s.t === 'l' || s.t === 'lb' ? SOORTNAAM[D.liften[s.id]?.soort] || 'Lift' : s.t === 'q' ? PLEKSOORT[D.plekken[s.id]?.c] || '' : '';
+  const halte = ll => { let b = null; for (const q of D.plekken) if (q.c === 'bus' && q.n) { const d = afstand(q.ll, ll); if (d < 350 && (!b || d < b.d)) b = { d, n: q.n }; } return b && esc(b.n); };
+  function busRij(s, n) {
+    const b = s.bus, regel = (naam, t, l, bij) => `<div class="busvak"><button class="rij busrij" data-do="stap:${n}">${vak('bus')}<span class="m"><span class="busk"><b>${naam}</b><b class="cijfer">${t}</b></span><span class="halte">${l.filter(q => q[1]).map(([k, v]) => `<small>${k}</small><small>${v}</small>`).join('')}</span>${bij.filter(Boolean).map(q => `<small>${q}</small>`).join('')}</span></button>${b && x.kan?.('buslijn') ? `<button class="tijden" data-do="buslijn:${b.l}:${b.vanH}" aria-label="Alle tijden van ${esc(b.lijn)}">${icoon('klok')}Tijden</button>` : ''}</div>`;
+    if (!b) { const a = halte(s.c[0]), z = halte(s.c.at(-1)); return regel('Skibus', '', [['Instappen', a], ['Uitstappen', z !== a && z]], ['Rijdt niet altijd: kijk op het bord bij de halte']); }
+    const m = q => Math.max(1, Math.round(q / 60)), om = b.vertrek != null && (!b.elke || b.eerst), na = om && !b.elke && b.volgende ? m(b.volgende.dep - b.vertrek) : 0, eind = b.elke && b.laatste?.eind !== 'pistes' && b.laatste?.t, let_ = busZin(b).let;
+    return regel(/^Trein/.test(b.lijn) ? esc(b.lijn) : 'Bus ' + esc(b.lijn.replace(/^L/, 'l')), om ? (b.ongeveer || b.elke ? 'rond ' : '') + uur(b.vertrek) : b.elke ? `elke ${m(b.elke)} min` : '', [
+      ['Instappen', esc(b.van)], ['Uitstappen', `${esc(b.uit)}, ${b.haltes === 1 ? '1 halte' : b.haltes + ' haltes'}`], ['Richting', b.naar !== b.uit && esc(b.naar || '')]], [
+      b.vertrek == null && !b.elke && 'Tijden niet bekend: kijk op het bord bij de halte', om && !b.elke && !b.volgende ? '<span class="let">Dit is de laatste</span>' : na >= 20 && `De volgende gaat pas ${na < 90 ? `${na} min later` : 'om ' + uur(b.volgende.dep)}`,
+      eind && b.vertrek != null && eind - b.vertrek < 5400 && `<span class="let">De laatste gaat om ${uur(eind)}</span>`, let_ && esc(let_)]);
+  }
+  function legregel(b, vanaf, modus, van, naar) {
+    if (!b.r) return '<li class="been fout"><p>Hier is geen route gevonden</p></li>';
+    // rijd je nog even door op de piste van de stop zelf, dan staat die er al
+    const st = b.r.stappen, dag_ = modus === 'dag', zelf = new Set(), op = (l, p) => { for (const s of l) if (p && s.s === SOORT.PISTE && s.ref === p.id) zelf.add(s); else break; }; op(st, van?.piste); op([...st].reverse(), naar?.piste);
+    const telt = s => s.s === SOORT.LIFT || s.s === SOORT.BUS || s.m >= (s.s === SOORT.PISTE ? 300 : 150) /* een kort stukje naar de lift hoort bij die lift */, lang = st.some(telt) || zelf.size ? null : st.reduce((a, s) => !a || s.sec > a.sec ? s : a, null);
+    const regel = (s, j) => {
+      if (zelf.has(s) || !telt(s) && s !== lang) return ''; if (s.s === SOORT.BUS) return busRij(s, vanaf + j); let t, soort, naam = '', q = null;
+      if (s.s === SOORT.LIFT) { const l = D.liften[s.ref]; t = vak(l.soort); soort = SOORTNAAM[l.soort]; naam = l.naam; q = dag_ ? stand.dagLift(s.ref)?.s : stand.lift(s.ref)?.s; }
+      else if (s.s === SOORT.PISTE) { const p = typeof s.ref === 'number' ? D.pd.pistes[s.ref] : null, v = typeof s.ref === 'string' ? D.pd.vlakken[+s.ref.slice(1)] : null, k = p ? kleurVan(p) : v?.k || 'geen'; t = bord(k); soort = p ? PISTESOORT[k] : VELDSOORT[k]; naam = p ? p.naam : v?.n; q = p && (dag_ ? stand.dagPiste(p.id) : stand.piste(p.id)); }
+      else { t = vak('lopen'); soort = `Lopen, ${meters(s.m)}`; }
+      return `<button class="rij" data-do="stap:${vanaf + j}">${t}<span class="m">${soort}${naam ? ` <b>${esc(vast(naam))}</b>` : ''}</span><span class="r">${q === 'd' && modus !== 'niets' ? '<b class="weg">Dicht</b>' : duur(s.sec)}</span></button>`;
+    };
+    return `<li class="been ${b.fout ? 'fout' : ''}">${b.fout ? `<p>${b.fout === 'laat' ? 'Te laat voor een lift' : 'Er is onderweg iets dicht'}</p>` : ''}${st.map(regel).join('')}</li>`;
   }
   const stapper = (doe, t, min, max) => `<span class="stapper"><button data-do="${doe}:-1" aria-label="Minder"${min ? ' disabled' : ''}>${icoon('min')}</button><b class="cijfer">${t}</b><button data-do="${doe}:1" aria-label="Meer"${max ? ' disabled' : ''}>${icoon('plus')}</button></span>`;
   const teken = (s, l) => s.thuis ? `<span class="bord vk" style="--k:#5e5ce6">${icoon('huis')}</span>` : s.t === 'p' ? bord(l?.piste ? kleurVan(l.piste) : 'geen') : vak(s.t === 'l' || s.t === 'lb' ? D.liften[s.id]?.soort || 'gondel' : s.t === 'q' ? (q => q && ['top', 'col'].includes(q.c) ? 'berg' : q && TEGELS.includes(q.c) ? q.c : 'punt')(D.plekken[s.id]) : 'punt');
@@ -89,24 +115,27 @@ export function maakSamen(x) {
 
   function toonPlan(vlieg = true) {
     if (skidag.thuisKlaar()) return; if (!P) return toonPlannen(); if (S.onder) x.tekenRoute(null); S.rt = 'plan'; tabAan('route'); const p = P, mag = p.mijn || p.los, st = p.stops.map(los), thuis = p.stops.some(s => s.thuis) && !S.thuis, bezig = L?.id === p.id && p.dag === vandaag();
-    let h = `<h2>${esc(p.naam)}</h2><p class="bij na0">${p.los ? 'Plan uit een link' : p.mijn ? dagNaam(p.dag) : `Van ${esc(G.stand?.leden.find(q => q.id === p.van)?.naam || 'iemand')}, ${dagNaam(p.dag).toLowerCase()}`}</p>`;
+    let h = `<h2>${heel(p)}</h2><p class="bij na0">${p.los ? 'Plan uit een link' : p.mijn ? dagNaam(p.dag) : `Van ${esc(G.stand?.leden.find(q => q.id === p.van)?.naam || 'iemand')}, ${dagNaam(p.dag).toLowerCase()}`}</p>`;
     if (mag && !bezig) h += `<div class="dagen">${[...new Set([...dagen(), p.dag])].sort().map(d => `<button class="opt" data-do="plandag:${esc(d)}" aria-pressed="${d === p.dag}">${kort(d)}</button>`).join('')}</div>`;
     if (thuis) h += tip('Dit plan gaat langs thuis. Zeg eerst waar dat voor jou is; dat blijft op je telefoon.', '', 'huis') + `<div class="kn"><button class="k hoofd" data-do="planthuis">Thuis instellen</button></div>`;
     let u = null, o = null, stappen = []; if (!thuis && p.stops.length > 1) {
       o = opties(p); const sl = sleutelVan(p, o); if (sp?.sl !== sl) sp = { sl, u: reken(net, st, o, p.start * 60) }; u = sp.u;
       if (bezig) h += volgBlok(); else {
-        h += `<div class="totaal"><b class="cijfer">${u.fout ? 'Past niet' : 'Klaar om ' + uur(u.eind)}</b><span>${[`${u.liften} ${u.liften === 1 ? 'lift' : 'liften'}`, meters(u.m) + ' piste', getal(u.daal) + ' m omlaag'].join(' · ')}</span></div>`;
+        h += `<div class="totaal onder"><b class="cijfer">${u.fout ? 'Past niet' : 'Klaar om ' + uur(u.eind)}</b><span>${[u.liften && `${u.liften} ${u.liften === 1 ? 'lift' : 'liften'}`, u.bussen && `${u.bussen} ${u.bussen === 1 ? 'bus' : 'bussen'}`, u.m > 50 && meters(u.m) + ' piste', u.daal > 5 && getal(u.daal) + ' m omlaag'].filter(Boolean).map(q => q.replace(/ /g, NB)).join(' · ')}</span></div>`;
         if (!sp.loopt) { const q = sp; q.loopt = true; setTimeout(async () => { if (sp !== q) return; if (u.fout) q.weg = overslaan(net, st, o, p.start * 60) ?? -1; else q.min = await inStukjes(spelen(net, st, o, p.start * 60), () => sp !== q); if (sp !== q) return; if (S.tab === 'route' && x.bladOp() === 'plan') toonPlan(false); }, 80); }
         h += u.fout ? foutTip(p, u, o) : speelTip(p, u, o); h += skidag.kop(p);
         if (p.dag !== vandaag() && stand.draaidag) h += tip(`Gerekend met de liften en pistes van ${stand.draaidag === vandaag() ? 'vandaag' : dagNaam(stand.draaidag).toLowerCase()}. ${p.dag > vandaag() ? 'Kijk ’s ochtends nog een keer: dan weet de kaart wat er echt open is.' : ''}`, 'kalm', 'info'); else if (o.modus === 'niets') h += tip(GB.stand ? 'Er is nog geen stand van de liften. De kaart weet dus niet wat er open is.' : 'Voor dit gebied is er geen live stand. De kaart weet dus niet wat er open is.', '', 'let');
       }
     }
     if (p.stops.length) {
-      let n = 0; const rijen = p.stops.map((s, i) => { const t = u?.tijden[i], gehad = bezig && i < L.i, l = t && !gehad ? bezig ? live?.aan[i] : i ? t.aan : p.start * 60 : null, laatste = i === p.stops.length - 1, extra = [i === 0 ? gehad ? 'Vertrokken' : 'Vertrek' : '', st[i]?.piste ? meters(st[i].m) + ' rijden' : '', s.pauze && !laatste ? `${pauzeT(s.pauze)} pauze` : '', gehad && i ? 'geweest' : ''].filter(Boolean).join(', ');
-        const kopj = `${teken(s, st[i])}<span class="m"><b>${esc(s.n)}</b>${extra ? `<small>${extra}</small>` : ''}${skidag.reden(p, s)}</span>${gehad ? `<span class="r st o kaalst">${icoon('vink')}</span>` : l != null ? `<span class="r"><b class="cijfer">${uur(l)}</b></span>` : ''}`;
-        const li = mag && !bezig ? `<li class="stop"><details data-stop="${i}" ${open === i ? 'open' : ''}><summary class="rij">${kopj}</summary><div class="regel">${i && !laatste ? `<span>Pauze</span>${stapper('planpauze:' + i, s.pauze ? pauzeT(s.pauze) : 'Geen', !s.pauze, s.pauze >= 240)}` : i ? '<span>Hier eindigt je dag</span>' : `<span>Vertrek</span>${stapper('planstart', minNaarTijd(p.start), p.start <= 420, p.start >= 960)}`}</div><div class="regel knopjes">${i ? `<button data-do="planschuif:${i}:-1">${icoon('op')}Omhoog</button>` : ''}${laatste ? '' : `<button data-do="planschuif:${i}:1">${icoon('neer')}Omlaag</button>`}<button class="rood" data-do="planstopweg:${i}">${icoon('weg')}Weg</button></div></details></li>` : `<li class="stop"><button class="rij ${gehad ? 'gehad' : ''}" data-do="planzie:${i}">${kopj}</button></li>`;
-        const b = u?.benen[i]; let been_ = ''; if (b && !gehad && !(bezig && i < L.i)) { been_ = legregel(b, i, stappen.length); if (b.r) stappen.push(...b.r.stappen); } n++; return li + been_; });
-      h += `<ol class="groep plan">${rijen.join('')}</ol>`;
+      const rijen = p.stops.map((s, i) => {
+        const t = u?.tijden[i], gehad = bezig && i < L.i, hier = bezig && i === L.i && L.bij, l = t && !gehad ? bezig ? live?.aan[i] : i ? t.aan : p.start * 60 : null, laatste = i === p.stops.length - 1, w = wat(s, st[i]), pz = s.pauze && !laatste ? pauzeT(s.pauze) + ' pauze' : '', eet = s.t === 'q' && !!w, red = skidag.reden(p, s), let_ = /(Let op|Niet bekend): .*$/.exec(red)?.[0];
+        const extra = gehad ? [] : [hier ? 'Je bent hier' : i ? '' : 'Vertrek', eet && pz ? `${w}, ${pz}` : !i && s.t !== 'p' ? '' : w, !eet && pz && `Daarna ${pz}`, let_ && esc(let_)].filter(Boolean);
+        const kopj = `${teken(s, st[i])}<span class="m"><b>${i + 1}. ${esc(s.n)}</b>${extra.map(q => `<small>${q}</small>`).join('')}</span>${gehad ? `<span class="r st o kaalst" role="img" aria-label="Geweest">${icoon('vink')}</span>` : l != null ? `<span class="r"><b class="cijfer">${uur(l)}</b></span>` : ''}`;
+        const li = mag && !bezig ? `<li class="stop"><details data-stop="${i}" ${open === i ? 'open' : ''}><summary class="rij">${kopj}</summary>${red ? `<p class="waarom">${esc(red.replace(let_, '').trim() || red)}</p>` : ''}<div class="regel">${i && !laatste ? `<span>Pauze</span>${stapper('planpauze:' + i, s.pauze ? pauzeT(s.pauze) : 'Geen', !s.pauze, s.pauze >= 240)}` : i ? '<span>Hier eindigt je dag</span>' : `<span>Vertrek</span>${stapper('planstart', minNaarTijd(p.start), p.start <= 420, p.start >= 960)}`}</div><div class="regel knopjes">${i ? `<button data-do="planschuif:${i}:-1">${icoon('op')}Omhoog</button>` : ''}${laatste ? '' : `<button data-do="planschuif:${i}:1">${icoon('neer')}Omlaag</button>`}<button class="rood" data-do="planstopweg:${i}">${icoon('weg')}Weg</button></div></details></li>` : `<li class="stop"><button class="rij ${gehad ? 'gehad' : ''}" data-do="planzie:${i}">${kopj}</button></li>`;
+        // loopt het plan, dan de weg vanaf waar je nu bent; de nummers van de regels zijn die van S.res.stappen
+        const b = bezig && live?.u ? live.u.benen[i + 1 - live.vanaf] : bezig && i + 1 < L.i + (L.bij ? 1 : 0) ? null : u?.benen[i]; if (!b) return li; const been_ = legregel(b, stappen.length, o.modus, bezig && live?.u && i + 1 === live.vanaf && !L.bij ? null : st[i], st[i + 1]); if (b.r) stappen.push(...b.r.stappen); return li + been_; });
+      h += `<ol class="groep plan${mag && !bezig ? ' kan' : ''}">${rijen.join('')}</ol>`;
     } else h += leegte('punt', 'Waar beginnen jullie?', 'Kies een lift, een dorp of je plek op de kaart.').replace('class="leegte"', 'class="leegte smal"');
     if (mag && !bezig) { const e = p.stops[0], z = p.stops.at(-1), terug = p.stops.length > 1 && !(e.thuis && z.thuis) && e.n !== z.n; h += `<div class="kn ${terug ? 'twee' : ''}"><button class="k ${p.stops.length < 2 && !thuis ? 'hoofd' : ''}" data-do="kies:stop">${icoon('plus')}${p.stops.length ? 'Stop erbij' : 'Kies vertrek'}</button>${terug ? `<button class="k" data-do="planterug">${icoon('huis')}${e.thuis ? 'Naar huis' : 'Naar begin'}</button>` : ''}</div>`; }
     if (bezig) h += `<div class="kn twee"><button class="k" data-do="volgverder">Volgende stop</button><button class="k stop" data-do="volgstop">Stop plan</button></div>`;
@@ -149,7 +178,7 @@ export function maakSamen(x) {
   function volgBlok() {
     const p = P, n = p.stops[L.bij ? L.i + 1 : L.i], t = live?.aan[live.vanaf]; if (!S.gps) return tip('Wacht op gps. Zodra je plek bekend is zie je hoe laat je waar bent.', 'kalm', 'gps'); if (!S.binnen) return tip('Je bent buiten het gebied van de kaart. Het plan loopt verder zodra je er bent.', 'kalm', 'gps'); if (!live || !n) return tip(n ? 'Even rekenen.' : 'Je bent bij de laatste stop.', 'kalm', 'klok');
     const a = live.achter, s = live.weg != null ? p.stops[live.vanaf + live.weg - 1] : null;
-    return `<div class="totaal"><b class="cijfer">${esc(n.n)}${t != null ? ' ' + uur(t) : ''}</b><span>${L.bij ? `Je bent bij ${esc(p.stops[L.i].n)}. ` : ''}${a > 5 ? `${duur(a * 60)} later dan gepland` : a < -5 ? `${duur(-a * 60)} eerder dan gepland` : 'Op schema'}, klaar om ${uur(live.u.eind)}</span></div>${live.u.fout ? tip(`${live.u.fout.soort === 'laat' ? 'Zo haal je de laatste lift niet.' : 'Onderweg is iets dicht.'}${s ? ` Sla je <b>${esc(s.n)}</b> over, dan lukt het wel.` : live.u.fout.soort === 'laat' ? ' Ga nu richting huis.' : ''}`, 'rood') + (live.u.fout.soort === 'laat' && S.thuis ? `<div class="kn"><button class="k hoofd" data-do="huis">${icoon('huis')}Naar huis</button></div>` : '') : ''}`;
+    return `<div class="totaal onder"><b class="cijfer">${esc(n.n)}${t != null ? ' ' + uur(t) : ''}</b><span>${L.bij ? `Je bent bij ${esc(p.stops[L.i].n)}. ` : ''}${a > 5 ? `${duur(a * 60)} later dan gepland` : a < -5 ? `${duur(-a * 60)} eerder dan gepland` : 'Op schema'}, klaar om ${uur(live.u.eind)}</span></div>${live.u.fout ? tip(`${live.u.fout.soort === 'laat' ? 'Zo haal je de laatste lift niet.' : 'Onderweg is iets dicht.'}${s ? ` Sla je <b>${esc(s.n)}</b> over, dan lukt het wel.` : live.u.fout.soort === 'laat' ? ' Ga nu richting huis.' : ''}`, 'rood') + (live.u.fout.soort === 'laat' && S.thuis ? `<div class="kn"><button class="k hoofd" data-do="huis">${icoon('huis')}Naar huis</button></div>` : '') : ''}`;
   }
   function volgTik(altijd) {
     if (!L) return; const p = planVan(L.id); if (!p) { L = null; bewaar('loop', null); return chip(); } let nieuw_ = false;
