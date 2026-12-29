@@ -24,8 +24,8 @@ const DONKER = {
   'piste-rand': { 'line-color': rand, 'line-width': dun }, piste: { 'line-color': per(NACHT) }, 'piste-dicht-rand': { 'line-color': rand }, 'piste-dicht': { 'line-color': per(NACHT), 'line-opacity': .85 },
   'lift-rand': { 'line-color': '#0a0f19' }, lift: { 'line-color': '#d3dce9' }, 'lift-dicht': { 'line-color': '#96a2b5' },
   'dag-waas': { 'background-color': '#0b111c' },
-  'n-top': tekst('#d5deeb'), 'n-plaats2': tekst('#b4c0d1'), 'n-lift': tekst('#e4ebf5'), 'n-piste': tekst(per(NAAM)), 'n-plaats': tekst('#ffffff'), 'n-punt-t': tekst('#ffffff'),
-  'n-plek': tekst(['match', ['get', 'c'], 'eten', '#ffb45c', 'hulp', '#ff8f8a', 'wc', '#b3b1ff', 'bus', '#85c0ff', '#ccd5e2']),
+  'n-top': tekst('#d5deeb'), 'n-plaats2': tekst('#b4c0d1'), 'n-lift': tekst('#e4ebf5'), 'n-piste': tekst(per(NAAM)), 'n-plaats': tekst('#ffffff'), 'n-punt-t': tekst('#ffffff'), 'n-punt-b': tekst('#ffffff'),
+  'n-plek': tekst(['match', ['get', 'c'], 'eten', '#ffb45c', 'hulp', '#ff8f8a', 'wc', '#b3b1ff', 'bus', '#6fd6e0', '#ccd5e2']),
 };
 for (const [l, b] of Object.entries({ 'n-top': 'p-top-n', 'n-liftpunt': ['concat', 'l-', ['get', 't'], ['case', ['==', ['get', 's'], 'd'], '-dn', '']] })) (DONKER[l] ||= {})['@icon-image'] = b;
 

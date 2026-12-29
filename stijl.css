@@ -5,7 +5,7 @@
   --tint: #0066cc; --label: #1d1d1f; --label2: rgba(60,60,67,.76); --label3: rgba(60,60,67,.46); --sep: rgba(60,60,67,.17);
   --grond: #f2f2f7; --vlak: #fff; --vul: rgba(118,118,128,.13); --vul2: rgba(118,118,128,.22); --druk: rgba(60,60,67,.09);
   --glas: rgba(255,255,255,.8); --glasrand: rgba(0,0,0,.07); --glans: rgba(255,255,255,.75);
-  --bus: rgba(0,113,227,.1); --open: #1f7a37; --dicht: #d70015; --let: #b25000; --groen: #34c759; --oranje: #ff9500; --rood: #ff3b30;
+  --bus: #dff2f3; --open: #1f7a37; --dicht: #d70015; --let: #b25000; --groen: #34c759; --oranje: #ff9500; --rood: #ff3b30;
   --veer: cubic-bezier(.32,.72,0,1); --onder: max(10px, calc(env(safe-area-inset-bottom) - 6px)); --balk: 62px; --vrij: calc(var(--balk) + var(--onder));
   --s: 0 0 0 .5px var(--glasrand), 0 2px 6px rgba(0,0,0,.06), 0 10px 30px rgba(0,0,0,.14);
 }
@@ -17,7 +17,7 @@
   --tint: #4aa3ff; --label: #fff; --label2: rgba(235,235,245,.68); --label3: rgba(235,235,245,.54); --sep: rgba(120,120,128,.36);
   --grond: #1c1c1e; --vlak: #2c2c2e; --vul: rgba(118,118,128,.28); --vul2: rgba(118,118,128,.42); --druk: rgba(235,235,245,.1);
   --glas: rgba(38,38,41,.8); --glasrand: rgba(255,255,255,.12); --glans: rgba(255,255,255,.1);
-  --bus: rgba(10,132,255,.24); --open: #30d158; --dicht: #ff6961; --let: #ffb340;
+  --bus: #0f3438; --open: #30d158; --dicht: #ff6961; --let: #ffb340;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--lucht); color: var(--label); font: 400 calc(17px * var(--g))/1.35 -apple-system, BlinkMacSystemFont, Inter, system-ui, sans-serif; font-optical-sizing: auto; letter-spacing: -.017em; -webkit-text-size-adjust: 100%; -webkit-font-smoothing: antialiased; -webkit-user-select: none; user-select: none; }
@@ -160,6 +160,9 @@ details > summary { list-style: none; cursor: pointer; } summary::-webkit-detail
 
 :where(.donker) .lid b { color: #fff; } .donker .k.start { background: #1f7f38; } .donker #vraag .k.gevaar { color: #ff9d96; }
 /* praten: groot, want je hebt wanten aan */
+#legenda { display: none; flex-wrap: wrap; align-items: center; gap: 2px 13px; padding: 5px 15px 5px 11px; min-height: 32px; border-radius: 17px; font-size: calc(13px * var(--gb)); font-weight: 600; pointer-events: none; } #legenda span { display: inline-flex; align-items: center; gap: 6px; } #legenda svg { width: 34px; height: 12px; fill: none; stroke-linecap: round; }
+/* de legenda van een route: alleen als er een route is en het blad weg is of laag staat (body.blad-laag); in Mijn dag, een film en de rondleiding niet */
+.heeft-route:not(.blad-open):not(.dagop):not(.speelt):not(.tourt) #legenda, .heeft-route.blad-laag:not(.dagop):not(.speelt):not(.tourt) #legenda { display: flex; }
 #kpraat { position: fixed; z-index: 3; left: 12px; bottom: calc(12px + var(--vrij)); width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; background: var(--tint); color: #fff; box-shadow: 0 0 0 .5px rgba(0,0,0,.1), 0 4px 10px rgba(0,0,0,.16), 0 10px 28px rgba(0,60,130,.3); transform: translateY(calc(-1 * var(--op, 0px))); transition: transform .5s var(--veer), opacity .2s; } #kpraat .ic { width: 34px; height: 34px; } #kpraat::after { content: ""; position: absolute; inset: -8px; border-radius: 50%; } #kpraat:active { filter: brightness(.9); } .sleept #kpraat { transition: none; }
 .met-plek:not(.blad-open) #kpraat { bottom: calc(78px + var(--vrij)); } .blad-open #kpraat { transform-origin: 0 100%; transform: translateY(calc(-1 * var(--op, 0px))) scale(.78); } .blad-hoog #kpraat { opacity: 0; pointer-events: none; } .speelt #kpraat, .tourt #kpraat { visibility: hidden; } .tourt #kpraat.wijs { visibility: visible; position: fixed; } body:has(#kpraat):not(.met-plek) #bron { left: 96px; }
 #zpraat { position: absolute; right: 0; top: -1px; width: 56px; height: 48px; display: grid; place-items: center; color: var(--tint); } .zveld #zpraat .ic { width: 25px; height: 25px; stroke-width: 2; } .met-mic #zoekveld { padding-right: 56px; }
@@ -365,5 +368,7 @@ body.tourt:not(.blad-hoog) #melding { top: auto; bottom: calc(var(--vrij) + 10px
 @media (min-width: 600px) and (max-height: 500px) { .ruim .zonop:not(.blad-open) :is(#laadchip, #afspraakchip), .ruim .onderweg:not(.blad-open) #laadchip { display: none; } }
 @media (max-height: 500px) { #valalarm { gap: 8px; padding-top: calc(8px + env(safe-area-inset-top)); padding-bottom: calc(8px + env(safe-area-inset-bottom)); } #valalarm > div { gap: 2px; } #valalarm p { max-width: none; } .valoke { min-height: 25vh; } .val112 { min-height: 18vh; margin-bottom: 4px; } .mis .valoke { min-height: 60px; } }
 @media (max-width: 599px) { .ruimer #tour { top: calc(env(safe-area-inset-top) + 8px); } .ruimer .tourt #boven { visibility: hidden; } } .ruimer #tour p { font-size: calc(15px * 1.25); }
+/* naast het blad is er onderin plaats voor de legenda, ook als het blad open is */
+@media (min-width: 820px), (min-width: 600px) and (max-height: 500px) { #boven #legenda { position: fixed; left: calc(408px + env(safe-area-inset-left)); bottom: 32px; max-width: calc(100vw - 408px - 170px); } .heeft-route:not(.dagop):not(.speelt):not(.tourt) #legenda { display: flex; } }
 /* laag blad: alleen de naam boven de tabbalk, de rest is kaart */
 @media (max-width: 599px), (max-width: 819px) and (min-height: 501px) { body.blad-laag #bron { visibility: visible; bottom: calc(var(--vrij) + var(--op, 0px) + 6px); } .blad-laag #inhoud { overflow: hidden; } .blad-laag #inhoud .bin > :not(h2):not(h2 + p) { opacity: 0; } #inhoud .bin > * { transition: opacity .25s; } .blad-laag #blad { cursor: pointer; } .blad-laag #inhoud h2 { font-size: calc(20px * var(--g)); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 44px; } .blad-laag #kpraat { transform: translateY(calc(-1 * var(--op, 0px))); } }

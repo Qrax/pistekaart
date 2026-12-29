@@ -1,4 +1,5 @@
 // Alle iconen als lijntekening op 24 x 24; gebruikt in de knoppen en op de kaart.
+import { BUSKLEUR } from './hulp.js';
 const P = {
   piste: '<path d="M8.5 3.5c5.5 1.4 7.6 3.9 4.6 6.6s-6.3 4-3.6 6.6c1.6 1.5 3.6 2.4 6 3.8"/>', wissel2: '<path d="M4 9h15M15.5 5.5L19 9l-3.5 3.5M20 16H5M8.5 12.5L5 16l3.5 3.5"/>', top2: '<path d="M2.8 20.2L9.6 9.6l3.7 5.6 2.3-3.4 5.6 8.4zM9.6 9.6V3.2l5 2-5 2"/>',
   groep: '<circle cx="9" cy="8.4" r="3.4"/><path d="M2.8 19.4c.5-3.6 2.9-5.6 6.2-5.6s5.7 2 6.2 5.6M15.6 5.3a3.2 3.2 0 0 1 0 6.2M17.6 14.3c2 .7 3.3 2.4 3.6 5.1"/>', plan: '<rect x="4" y="5" width="16" height="15.5" rx="3"/><path d="M4 10h16M8.5 3v3.6M15.5 3v3.6M8.6 15.2l2.3 2.2 4.3-4.6"/>', min: '<path d="M5 12h14"/>', op: '<path d="M6 14.5l6-6 6 6"/>', neer: '<path d="M6 9.5l6 6 6-6"/>', potlood: '<path d="M4.5 19.5l.9-4L16 4.9a2 2 0 0 1 2.8 0l.3.3a2 2 0 0 1 0 2.8L8.5 18.6z"/>',
@@ -60,6 +61,9 @@ function speld(naam, bg, fg, rand, vorm, kruis) {
   const s = 26, r = vorm === 'rond' ? 11.5 : 7;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${s * 3}" height="${s * 3}" viewBox="0 0 ${s} ${s}"><rect x="1.5" y="1.5" width="${s - 3}" height="${s - 3}" rx="${r}" fill="${bg}" stroke="${rand}" stroke-width="1.6"/><g transform="translate(5.2 5.2) scale(.65)" fill="none" color="${fg}" stroke="${fg}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">${P[naam]}</g>${kruis ? `<path d="M4 22L22 4" stroke="#fff" stroke-width="4.4"/><path d="M4 22L22 4" stroke="#c3352b" stroke-width="2.4" stroke-linecap="round"/>` : ''}</svg>`;
 }
+// witte tekens om zelf in een stip op de kaart te tekenen (js/routebeeld.js)
+export const tekens = new Map();
+const TEKENS = ['huis', 'bus', 'eten', 'wc', 'hulp', 'winkel', 'ski', 'uitzicht', 'berg', 'gondel', 'kabelbaan', 'kabelspoor', 'stoeltjeslift', 'sleeplift', 'touwlift', 'loopband'];
 export async function kaartBeelden(map) {
   const zet = async (id, svg, w, h, o = { pixelRatio: 3 }) => { const i = await beeld(svg, w * 3, h * 3); if (!map.hasImage(id)) map.addImage(id, i, o); };
   const l = [];
@@ -67,7 +71,7 @@ export async function kaartBeelden(map) {
     l.push(zet('l-' + n + '-dn', speld(n, '#39424f', '#a9b4c4', '#8492a6', 'vak', true), 26, 26)); // dicht, op de donkere kaart
     l.push(zet('l-' + n, speld(n, ink, '#fff', '#fff', 'vak'), 26, 26), zet('l-' + n + '-d', speld(n, '#a3abb8', '#fff', '#fff', 'vak', true), 26, 26));
   }
-  const stip = { eten: '#ef7d00', wc: '#5e5ce6', hulp: '#ff3b30', winkel: '#d6409f', ski: '#1f9fd1', bus: '#0071e3', uitzicht: '#2a9d4a' };
+  const stip = { eten: '#ef7d00', wc: '#5e5ce6', hulp: '#ff3b30', winkel: '#d6409f', ski: '#1f9fd1', bus: BUSKLEUR, uitzicht: '#2a9d4a' };
   for (const [n, k] of Object.entries(stip)) l.push(zet('p-' + n, speld(n, k, '#fff', '#fff', 'rond'), 26, 26));
   l.push(zet('p-top', `<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 12 12"><path d="M6 2l4.6 8H1.4z" fill="#33415a" stroke="#fff" stroke-width="1.2"/></svg>`, 12, 12));
   l.push(zet('p-top-n', `<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 12 12"><path d="M6 2l4.6 8H1.4z" fill="#d5deeb" stroke="#0b111c" stroke-width="1.2"/></svg>`, 12, 12));
@@ -76,5 +80,6 @@ export async function kaartBeelden(map) {
   // een vorm per kleur, voor wie rood en groen slecht uit elkaar houdt
   const vorm = { groen: ['#1f9d4d', '<circle cx="9" cy="9" r="6"/>'], blauw: ['#0a6ae0', '<rect x="3.6" y="3.6" width="10.8" height="10.8" rx="1.6"/>'], rood: ['#d3142a', '<path d="M9 2.6l7 12.2H2z"/>'], zwart: ['#1c1c1e', '<path d="M9 1.6L16.4 9 9 16.4 1.6 9z"/>'] };
   for (const [n, [k, p]] of Object.entries(vorm)) l.push(zet('t-' + n, `<svg xmlns="http://www.w3.org/2000/svg" width="54" height="54" viewBox="0 0 18 18"><g fill="${k}" stroke="#fff" stroke-width="1.9" stroke-linejoin="round">${p}</g></svg>`, 18, 18));
+  for (const n of TEKENS) if (!tekens.has(n)) l.push(beeld(`<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72" viewBox="0 0 24 24" fill="none" color="#fff" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">${P[n]}</svg>`, 72, 72).then(i => tekens.set(n, i)));
   await Promise.all(l);
 }

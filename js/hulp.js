@@ -23,6 +23,7 @@ export const stilTekst = () => { const n = nuSec(); return n >= 8.5 * 3600 && n 
 // weercode van het weerbericht: [icoon, naam]
 export const WC = c => c === 0 ? ['zon', 'Zon'] : c <= 2 ? ['zonwolk', 'Half bewolkt'] : c === 3 ? ['wolk', 'Bewolkt'] : c <= 48 ? ['mist', 'Mist'] : c <= 67 || (c >= 80 && c <= 82) ? ['regen', 'Regen'] : c <= 77 || c === 85 || c === 86 ? ['vlok', 'Sneeuw'] : ['regen', 'Onweer'];
 export const KLEUR = { groen: '#1f9d4d', blauw: '#0a6ae0', rood: '#e02432', zwart: '#1c1c1e', vrij: '#e07800', geen: '#7a8597' };
+export const BUSKLEUR = '#007c89'; // blauwgroen: geen pistekleur, niet het paars van je spoor en niet het geel van de route
 export const KLEURNAAM = { groen: 'Groen', blauw: 'Blauw', rood: 'Rood', zwart: 'Zwart', vrij: 'Freeride', geen: 'Verbinding' };
 // de hoofdlijn van een piste van boven naar beneden, als losse stukken; oudere kaartgegevens hebben alleen `pad` of `w`
 export const hoofdlijn = (pd, p) => p.lijn ? p.lijn.map(([i, a, b]) => pd.wegen[i].c.slice(a, b + 1)) : (p.pad || p.w).map(i => pd.wegen[i].c);

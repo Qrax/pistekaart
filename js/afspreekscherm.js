@@ -6,6 +6,7 @@ import { afstand } from './route.js';
 import { inStukjes } from './plan.js';
 import { zoeken, opTijd, nogThuis, maakAfspraak, isAfspraak, geldig, OUD } from './afspreken.js';
 import { fc, lijn } from './kaart.js';
+import { tekenStappen, busMerken } from './routebeeld.js';
 import { inKader } from './gebied.js';
 import * as groep from './groep.js';
 
@@ -148,7 +149,7 @@ export function maakAfspreken(x, y) {
       ${open_ && (!navigator.onLine || G.fout) ? tip('<b>Nog niet verstuurd</b>, er is geen verbinding. Je antwoord gaat mee zodra er weer internet is.', '', 'let') : ''}${loopt ? y.meld.voorstel(p.id) : ''}
       ${l.length ? `<h3 class="kopje">Wie er komt</h3>${ja.length ? `<div class="groep">${ja.map(q => `<div class="rij stil">${y.avatar(q)}<span class="m"><b>${esc(q.naam)}${q.id === G.ik?.id ? ' (jij)' : ''}</b></span><span class="r st o kaalst">${icoon('vink')}</span></div>`).join('')}</div>` : ''}${kanNiet.length ? `<h3 class="kopje">Lukt niet</h3><div class="groep">${kanNiet.map(q => `<div class="rij stil">${y.avatar(q)}<span class="m"><b>${esc(q.naam)}${q.id === G.ik?.id ? ' (jij)' : ''}</b></span></div>`).join('')}</div>` : ''}<p class="bij na">${!loopt ? '' : stil.length ? `Nog geen antwoord van ${esc(en(stil.map(q => q.naam)))}.` : kanNiet.length ? '' : 'Iedereen komt.'}</p>` : ''}
       ${p.mijn ? '<div class="kn"><button class="k stop" data-do="afweg">Wis afspraak</button></div>' : ''}`, { id: 'afspraak' });
-    blind = !w && p.dag === vandaag() && loopt; if (!teken) return; if (blind && !S.gps) x.startGps(true); const st = w?.r?.stappen || []; S.res = st.length ? w.r : { stappen: [] }; map.getSource('route').setData(fc(st.map((q, i) => lijn(q.c, { s: q.s, i })))); document.body.classList.toggle('heeft-route', !!st.length); merk([{ ll: s.ll.slice(0, 2), n: s.n, k: '#ff3b30' }]); setTimeout(() => pas([s.ll.slice(0, 2), ...st.flatMap(q => q.c.map(c => c.slice(0, 2)))], 14.5), 30);
+    blind = !w && p.dag === vandaag() && loopt; if (!teken) return; if (blind && !S.gps) x.startGps(true); const st = w?.r?.stappen || []; S.res = st.length ? w.r : { stappen: [] }; tekenStappen(map, D, st); document.body.classList.toggle('heeft-route', !!st.length); merk([{ ll: s.ll.slice(0, 2), n: s.n, k: '#ff3b30' }, ...busMerken(st)]); setTimeout(() => pas([s.ll.slice(0, 2), ...st.flatMap(q => q.c.map(c => c.slice(0, 2)))], 14.5), 30);
   }
   // de rij in de lijst met plannen
   const planRij = p => { const n = p.mee.length, van = G.stand?.leden.find(q => q.id === p.van)?.naam, a = antwoord(p); return `<button class="rij pijl" data-do="afspraak:${esc(p.id)}"><span class="bord vk" style="--k:#c2410c">${icoon('punt')}</span><span class="m"><b>${esc(p.naam)}</b><small>${[p.mijn ? '' : 'van ' + esc(van || 'iemand'), a === 'nee' ? 'jou lukt het niet' : a === 'ja' && n > 1 ? `${n} komen` : p.mijn ? 'nog niemand anders' : a === 'ja' ? 'jij komt' : 'nog geen antwoord', p.mijn && p.nee?.length ? `${p.nee.length} ${p.nee.length > 1 ? 'kunnen' : 'kan'} niet` : ''].filter(Boolean).join(', ')}</small></span><span class="r cijfer">${minNaarTijd(p.start)}</span></button>`; };

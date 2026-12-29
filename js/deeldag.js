@@ -12,7 +12,7 @@ import { stijlBeelden } from './stijlen.js';
 const LETTER = '-apple-system, BlinkMacSystemFont, Inter, sans-serif', FOTOS = 'pistekaart-fotos';
 const MAAT = { verhaal: [1080, 1920], bericht: [1080, 1350] };
 const FILM = { b: 720, h: 1280, begin: 900, rit: 10800, slot: 3300, zoom: 1.5 }; // milliseconden, samen 15 seconden
-const VERBERG = /^(n-plek|n-liftpunt|n-lift|n-punt|n-punt-t|n-plaats2|piste-pijl|route.*|keuze.*|nauw|vlak|raak.*|dagspoor.*|n-teken|sneeuw|n-sneeuw|zon-.*|jacht.*|af|af-rand|s-(pijl|punt|lamp|keuze.*|route.*))$/;
+const VERBERG = /^(n-plek|n-liftpunt|n-lift|n-punt|n-punt-t|n-punt-b|n-plaats2|piste-pijl|route.*|keuze.*|nauw|vlak|raak.*|dagspoor.*|n-teken|sneeuw|n-sneeuw|zon-.*|jacht.*|af|af-rand|s-(pijl|punt|lamp|keuze.*|route.*))$/;
 const glad = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
 const doek = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
 
