@@ -90,9 +90,6 @@ export async function maakKaart(el, start) {
       layers: [
         { id: 'grond', type: 'background', paint: { 'background-color': '#e9eff6' } },
         { id: 'relief', type: 'raster', source: 'relief', paint: { 'raster-fade-duration': 120, 'raster-resampling': 'linear' } },
-        // de kaart loopt aan de rand zacht over in de achtergrond; de tegels zelf lopen verder door dan het gebied
-        { id: 'buiten', type: 'fill', source: 'rand', paint: { 'fill-color': '#e9eff6', 'fill-antialias': false } },
-        { id: 'rand', type: 'line', source: 'rand', layout: { 'line-join': 'round' }, paint: { 'line-color': '#e9eff6', 'line-width': 150, 'line-blur': 75 } },
         { id: 'sat15', type: 'raster', source: 'sat15', layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 120 } },
         { id: 'sat16', type: 'raster', source: 'sat16', minzoom: 14.6, layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 120 } },
         { id: 'water', type: 'fill', source: 'basis', 'source-layer': 'water', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#b9d6ea' } },
@@ -103,6 +100,9 @@ export async function maakKaart(el, start) {
         { id: 'spoor', type: 'line', source: 'basis', 'source-layer': 'wegen', minzoom: 12, filter: ['==', ['get', 'k'], 5], paint: { 'line-color': '#6b7688', 'line-width': 1.4 } },
         { id: 'huis', type: 'fill', source: 'basis', 'source-layer': 'huis', minzoom: 13, paint: { 'fill-color': '#a98f7c', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 13, .55, 15, .9], 'fill-outline-color': '#836c5b' } },
         { id: 'grens', type: 'line', source: 'basis', 'source-layer': 'grens', paint: { 'line-color': '#5d6878', 'line-width': Z(9, 1.4, 15, 3.4), 'line-dasharray': [4, 2, 1, 2], 'line-opacity': .6 } },
+        // de kaart loopt aan de rand zacht over in de achtergrond; de tegels zelf lopen verder door dan het gebied, ook de wegen en de luchtfoto. Daarom ligt dit eroverheen: buiten het gebied is er geen hoogte, dus in 3D hingen de wegen daar in de lucht
+        { id: 'buiten', type: 'fill', source: 'rand', paint: { 'fill-color': '#e9eff6', 'fill-antialias': false } },
+        { id: 'rand', type: 'line', source: 'rand', layout: { 'line-join': 'round' }, paint: { 'line-color': '#e9eff6', 'line-width': 150, 'line-blur': 75 } },
       ],
     },
   });

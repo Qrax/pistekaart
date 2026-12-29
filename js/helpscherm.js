@@ -24,7 +24,7 @@ export function maakHelpscherm(x) {
 
   // ---------- een antwoord laten zien
   const rij = (q, extra = '') => `<button class="rij pijl kort" data-do="hv:${q.id}${extra}"><span class="m"><b>${esc(q.v)}</b></span></button>`, rijen = (ids, extra) => { const u = ids.map(i => VRAAG[i]).filter(q => q && mag(q, k())); return u.length ? `<div class="groep">${u.map(q => rij(q, extra)).join('')}</div>` : ''; };
-  const spec = { kaart: 1, piste: 1, dag: 1, groep: 1, samen: 1, zon: 'zonop', mist: 'mistop', bus: 'busvoorbeeld', wens: 'wensvoorbeeld', plan: 1, deel: 1 };
+  const spec = { kaart: 1, piste: 1, dag: 1, groep: 1, samen: 1, zon: 'zonop', mist: 'mistop', bus: 'busvoorbeeld', lift: 'liftvoorbeeld', wens: 'wensvoorbeeld', plan: 1, deel: 1 };
   const kanStap = d => { if (d[0] !== '@') return kan(d.split(':')[0]); const [n, a] = d.slice(1).split(':'); return n === 'samen' ? kan(a) : n === 'bus' ? kan('busvoorbeeld') && !!net()?.bus : typeof spec[n] === 'string' ? kan(spec[n]) : !!spec[n]; }, stap = q => q.laat.find(([d]) => kanStap(d));
   const bel = () => `<a class="k gevaar" href="tel:112">${icoon('tel')}Bel 112</a>${GB.hulp === 'ch' ? `<a class="k" href="tel:1414">${icoon('tel')}1414, Zwitserland</a>` : ''}`;
   const doorsturen = i => `<div class="kn${kan('feedback') ? ' twee' : ''}"><button class="k" data-do="hstuur:${i}">Stuur naar iemand</button>${kan('feedback') ? `<button class="k" data-do="hmaker:${i}">Stuur naar de makers</button>` : ''}</div>`;
@@ -101,7 +101,7 @@ export function maakHelpscherm(x) {
   // ---------- Laat zien: de rondleiding van een stap
   async function speciaal(d) {
     const [n, a] = d.slice(1).split(':'), K = x.K(); if (n === 'kaart') return K.kaart(); if (n === 'piste') return doe(`open:p:${K.piste().id}`); if (n === 'dag') return K.dagje(); if (n === 'groep') { await K.samen('groep'); return wacht(300); } if (n === 'samen') return K.samen(a);
-    if (n === 'zon' || n === 'mist') { K.terug(() => doe(n + 'uit')); doe(n + 'op'); return n === 'zon' ? K.overzicht() : undefined; } if (n === 'bus') return K.terug(await doe('busvoorbeeld')); if (n === 'wens') return doe('wensvoorbeeld'); if (n === 'plan') return K.link(K.voorbeeld()); if (n === 'deel') { await K.dagje(); await wacht(600); if (S.speelMag?.()) return doe('dagdeel'); }
+    if (n === 'zon' || n === 'mist') { K.terug(() => doe(n + 'uit')); doe(n + 'op'); return n === 'zon' ? K.overzicht() : undefined; } if (n === 'bus') return K.terug(await doe('busvoorbeeld')); if (n === 'lift') return doe('liftvoorbeeld'); if (n === 'wens') return doe('wensvoorbeeld'); if (n === 'plan') return K.link(K.voorbeeld()); if (n === 'deel') { await K.dagje(); await wacht(600); if (S.speelMag?.()) return doe('dagdeel'); }
   }
   const zie = w => [w].flat().flatMap(s => [...document.querySelectorAll(s)]).find(e => e.getClientRects().length);
   function laat(id) {

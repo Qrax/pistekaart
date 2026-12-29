@@ -54,7 +54,7 @@ export function maakMist({ D, S, F, map, toon, tabAan, melding, schakel, seg, ti
   const opNu = d => ({ nu: d === vandaag() ? nuMin() : null });
 
   // ---------- een doorsnede: de uren opzij, de hoogte omhoog, grijs waar je in de wolken zit
-  const nacht = () => document.documentElement.classList.contains('donker') || document.body.classList.contains('donker') || !!map.nacht_;
+  const nacht = () => map.nacht_ ?? document.documentElement.classList.contains('donker');
   function tekenVak(c, g, d, dal, top) {
     const b = c.clientWidth, h = c.clientHeight, f = Math.min(3, devicePixelRatio || 1); if (!b || !h) return; c.width = Math.round(b * f); c.height = Math.round(h * f); const x = c.getContext('2d'); if (!heeft(M, d)) return;
     const W = (TOT - VAN) * 4 + 1, H = 28, k = new ImageData(W, H), [r, gr, bl] = nacht() ? [172, 184, 204] : [104, 116, 136], sterk = nacht() ? 200 : 225; for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) k.data.set([r, gr, bl, sterk * grijs(kansTijd(M, g, d, VAN * 60 + i * 15, top - (top - dal) * j / (H - 1)) ?? 0)], (j * W + i) * 4);

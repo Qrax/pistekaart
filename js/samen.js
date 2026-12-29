@@ -16,7 +16,7 @@ import { GB, LINK, inKader, gebiedVan } from './gebied.js';
 import { zetKeuze, tekenStappen, stopMerken, busMerken, LIFTKLEUR } from './routebeeld.js';
 import { voortgang } from './onderweg.js';
 import { planStukken } from './routemeld.js';
-import { liftZin, wachtTekst } from './lifttijd.js';
+import { liftZin, wachtTekst, zelfUit } from './lifttijd.js';
 
 const { G } = groep, LAATST = [GB.laatste_dag].find(d => d >= dag(new Date())) || dag(new Date(Date.now() + 7 * 864e5)), KEUZE = { rustig: 1.4, normaal: 1, vlot: .75 };
 const LIDKLEUR = ['#b45309', '#7c3aed', '#0f766e', '#be185d', '#1d4ed8', '#15803d', '#b91c1c', '#475569'];
@@ -30,9 +30,12 @@ export function maakSamen(x) {
   let P = null, los_ = null, open = -1, sp = null, L = haal('loop', null), live = null; if (L?.dag !== vandaag()) L = null;
 
   // ---------- tempo: vast gekozen, of uit je bijgehouden dagen
-  const eigen = () => { const lw = haal('liftwacht', {}); return tempoUit(Object.entries(haal('dagsom', {})).sort((a, b) => a[0] < b[0] ? -1 : 1).map(([d, q]) => ({ ...q, rij: !q.g || q.g === GB.id ? lw[d] : null }))); };
-  function tempoVoor(leden = []) {
-    if (KEUZE[R.tempo]) return { tempo: KEUZE[R.tempo], bron: 'keuze' };
+  const eigen = () => { const lw = haal('liftrij', {}); return tempoUit(Object.entries(haal('dagsom', {})).sort((a, b) => a[0] < b[0] ? -1 : 1).map(([d, q]) => ({ ...q, rij: !q.g || q.g === GB.id ? lw[d] : null }))); };
+  // wat je zelf bij een lift zette gaat voor alles, ook voor wat Mijn dag mat
+  const zelfRij = () => zelfUit(haal('rijzelf', {}), vandaag(), GB.id, id => D.liften[id]?.naam || null);
+  function tempoVoor(leden) { const t = tempoReken(leden), z = zelfRij(), n = Object.keys(z).length; return n ? { ...t, wachtLift: { ...t.wachtLift, ...z }, zelfN: n } : t; }
+  function tempoReken(leden = []) {
+    if (KEUZE[R.tempo]) { const e = eigen(); return { tempo: KEUZE[R.tempo], bron: 'keuze', ...(e?.wacht ? { wacht: e.wacht, wachtVan: 'jij', wachtLift: e.wachtLift, wachtN: e.wachtN } : {}) }; } // het tempo gaat over rijden: in de rij sta je even lang
     const l = leden.map(m => ({ n: m.id === G.ik?.id ? 'je eigen' : m.naam, tempo: m.id === G.ik?.id ? eigen()?.tempo ?? m.tempo : m.tempo, wacht: m.id === G.ik?.id ? eigen()?.wacht ?? m.wacht : m.wacht })).filter(m => m.tempo); const e = eigen(); if (e && !l.some(m => m.n === 'je eigen') && !leden.length) l.push({ n: 'je eigen', ...e });
     if (!l.length) return { tempo: 1, bron: 'geen' }; const traag = l.reduce((a, b) => b.tempo > a.tempo ? b : a), w = l.map(m => m.wacht).filter(Boolean).sort((a, b) => a - b); /* samen sta je in dezelfde rij: het midden, niet de langste */ return { tempo: traag.tempo, ...(w.length ? { wacht: w[(w.length - 1) >> 1], wachtVan: leden.length ? 'groep' : 'jij' } : {}), ...(e?.wachtLift ? { wachtLift: e.wachtLift, wachtN: e.wachtN } : {}), bron: traag.n, aantal: l.length };
   }
@@ -321,5 +324,5 @@ export function maakSamen(x) {
     m = /^#afspraak=([a-z0-9]{1,24})$/.exec(h); if (m) { naarAfspraak(m[1]); return true; } if (h === '#tel=1') { toonGroep(); return true; } // een tik op een melding
     m = /^#plan=([\w-]+)$/.exec(h); if (!m) return false; const p = uitLink(m[1]); if (!p) { melding('Deze link met een plan klopt niet.'); return true; } P = { ...p, id: nieuwId(), los: true, mee: [] }; open = -1; sp = null; los_ = null; toonPlan(); return true;
   }
-  return { avatar, planRij: rij, TOTUITLEG, lidKleur, afspreken, binnen, DOE, waar, tempoVoor, tempoSeg, tempoTekst, kiesSeg, stopErbij, toonPlan, planDag: () => P?.dag, toonPlannen, openLink, opDag, dagWeg: groep.dagWeg, inGroep: () => !!G.sleutel, deeltTotalen: () => !!G.sleutel && G.totalen, opGps: () => { if (!(APP && window.PistekaartApp.spoorAan())) groep.plek(S.gps, S.binnen); volgTik(false); afspreken.tik(); } };
+  return { avatar, stapper, planRij: rij, TOTUITLEG, lidKleur, afspreken, binnen, DOE, waar, tempoVoor, tempoSeg, tempoTekst, kiesSeg, stopErbij, toonPlan, planDag: () => P?.dag, toonPlannen, openLink, opDag, dagWeg: groep.dagWeg, inGroep: () => !!G.sleutel, deeltTotalen: () => !!G.sleutel && G.totalen, opGps: () => { if (!(APP && window.PistekaartApp.spoorAan())) groep.plek(S.gps, S.binnen); volgTik(false); afspreken.tik(); } };
 }

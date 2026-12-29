@@ -6,10 +6,10 @@ import { maakNieuws } from './nieuws.js';
 import { naarLink } from './plan.js';
 import { G } from './groep.js';
 import { hoe } from './meldingen.js';
-import { themaKeuze, kiesThema } from './thema.js';
+import { themaKeuze, kiesThema, isDonker } from './thema.js';
 import { GB, GEBIEDEN } from './gebied.js';
 import { feedbackRij } from './feedbackscherm.js';
-export const NIEUW = 25; // elke update met iets nieuws: een hoger, en hieronder een blokje uit(nummer, [...]) erbij
+export const NIEUW = 26; // elke update met iets nieuws: een hoger, en hieronder een blokje uit(nummer, [...]) erbij
 
 export function maakNieuw(x) {
   const { $, D, S, F, toon, vak, icoon, doe, wacht } = x, el = $('#tour'); let i = -1, terug = null;
@@ -28,7 +28,10 @@ export function maakNieuw(x) {
   const linga = async s => { doe('open:p:' + piste().id); await wacht(500); document.querySelector(s)?.scrollIntoView({ block: 'center' }); };
   // elk onderdeel weet in welke update het kwam. De laatste update staat voorop en daarbinnen het belangrijkste eerst: in die volgorde laat Harry het zien
   const uit = (v, l) => l.map(q => Object.assign(q, { v }));
-  const ALLES = [...uit(25, [
+  const ALLES = [...uit(26, [
+    ['klok', '#ef7d00', 'Lange rij bij de lift?', 'Tik op een lift en zet hoe lang je in de rij stond. Je route rekent er dan mee. Mijn dag meet nu ook een rij van drie kwartier.', '[data-do^="rijzet:"]', () => doe('liftvoorbeeld'), () => x.kan('liftvoorbeeld')],
+    ['berg', '#0071e3', 'Witte kaart in het donker', 'Is de app donker, dan kan de kaart nu toch wit. Zet Witte kaart aan bij Kaartlagen.', '[data-do="witkaart"]', () => doe('filter'), () => isDonker() && !F.sat],
+  ]), ...uit(25, [
     ['helpdesk', '#0071e3', 'Vraag het Harry', 'Tik op het vraagteken en stel je vraag over de app, getypt of ingesproken. Hij antwoordt ook zonder internet en laat zien waar het zit.', '#hdveld', () => doe('helpdesk:rond'), () => x.kan('helpdesk')],
     ['praatje', '#5e5ce6', 'Geef je feedback', 'Werkt er iets niet of heb je een idee? Schrijf het hier op. Zonder internet blijft het staan tot je weer bereik hebt.', '.fb-veld', () => doe('feedback'), () => x.kan('feedback')],
   ]), ...uit(24, [

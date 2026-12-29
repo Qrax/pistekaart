@@ -2,6 +2,9 @@
 import { bewaar, haal } from './hulp.js';
 
 export const themaKeuze = () => ['licht', 'donker'].includes(haal('thema', null)) ? haal('thema', null) : 'auto';
+// de app donker en de kaart toch wit: overdag in de sneeuw leest dat beter
+export const isDonker = () => !!document.documentElement?.classList.contains('donker'), witKaart = () => haal('witkaart', false) === true;
+export function zetWit(aan) { bewaar('witkaart', !!aan); dispatchEvent(new CustomEvent('thema', { detail: isDonker() })); }
 export function kiesThema(k) { bewaar('thema', k); window.zetThema(k); }
 
 // pistekleuren die op de donkere kaart net zo goed te zien zijn; zwart blijft zwart en krijgt daarom een lichte rand
@@ -34,7 +37,7 @@ for (const [l, b] of Object.entries({ 'n-top': 'p-top-n', 'n-liftpunt': ['concat
 // Wat er licht stond wordt onthouden, zodat terugzetten precies hetzelfde geeft.
 const lees = (map, l, p) => p[0] === '@' ? map.getLayoutProperty(l, p.slice(1)) : map.getPaintProperty(l, p), schrijf = (map, l, p, v) => p[0] === '@' ? map.setLayoutProperty(l, p.slice(1), v) : map.setPaintProperty(l, p, v);
 export function kleed(map, stijl) {
-  if (stijl) map.kleed_ = stijl; const k = map.kleed_ || {}, was = map.nacht_, nacht = !!(document.documentElement.classList.contains('donker') || k.nacht), eerst = map.licht_ ||= {}, doel = {};
+  if (stijl) map.kleed_ = stijl; const k = map.kleed_ || {}, was = map.nacht_, nacht = !!(isDonker() && !witKaart() || k.nacht), eerst = map.licht_ ||= {}, doel = {};
   for (const o of [nacht ? DONKER : {}, k.verf?.(nacht) || {}]) for (const [l, q] of Object.entries(o)) for (const [p, v] of Object.entries(q)) (doel[l] ||= {})[p] = v;
   map.nacht_ = nacht;
   for (const [l, q] of Object.entries(eerst)) for (const p in q) if (!doel[l] || !(p in doel[l])) { if (map.getLayer(l)) schrijf(map, l, p, q[p]); delete q[p]; }

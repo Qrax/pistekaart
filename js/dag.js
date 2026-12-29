@@ -114,6 +114,6 @@ export function* verwerkStap(p, h, D, zp = new Zoeker(D.pd.wegen.map(w => ({ id:
   vrij(vanaf, n - 1);
   const af = delen.filter(x => x.soort === 'af');
   // wachten bij de lift: hoe lang je vlak voor vertrek in de rij stond, null als dat niet te zeggen is
-  const rij = kabels.map(r => { const c = D.liften[r.id].c, q = r.neer ? c.at(-1) : c[0]; return wachtrij(p, r.a, q); });
+  const rij = kabels.map((r, j) => { const { c, len } = D.liften[r.id], q = r.neer ? c.at(-1) : c[0]; return wachtrij(p, r.a, q, { van: j ? kabels[j - 1].b : 0, len }); });
   return { delen, afdalingen: af.length, liften: delen.filter(x => x.soort === 'lift').length, daal: af.reduce((s, x) => s + x.h0 - x.h1, 0), m: af.reduce((s, x) => s + x.m, 0), top: Math.max(0, ...af.map(x => x.top)), sec: af.reduce((s, x) => s + x.sec, 0), pistes: [...gereden.keys()], van: p[0][0], tot: p.at(-1)[0], tp: tp.map(Math.round), wachten: rij };
 }
