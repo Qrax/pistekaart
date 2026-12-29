@@ -5,6 +5,7 @@ import { duur, minNaarTijd } from './hulp.js';
 
 const BIJ = 120, KLEIN = 70, LANG = 5400; // binnen zoveel meter van het instappunt (bij een liftje van niks dichterbij), en hoogstens zoveel seconden terug
 const STIL = 5, ZEKER = 15, VERDER = 8; // in een rij schuif je op, in de kerstweek soms maar een meter per minuut. Blijf je een kwartier lang binnen acht meter, of vanaf je aankomst en minstens vijf minuten, dan sta je te eten, te kletsen of te wachten tot hij opengaat
+const SLAAP = 1800, OPGESCHOVEN = 5; // langer dan een half uur geen meting: dan was het eerder lunch. En zoveel meter dichterbij is geen gps-ruis
 const INSTAP = 45, MEEST = 3600;   // het laatste stukje naar de stoel; en meer dan een uur rekenen we nooit
 const DAGEN = 3, VOORAF = 3;       // de laatste skidagen tellen, en de gewone schatting telt mee als drie keer instappen (bij een lift zelf als een keer)
 export const STAPPEN = [0, 5, 10, 15, 20, 30, 45, 60]; // minuten in de rij die je zelf kunt zetten
@@ -14,8 +15,10 @@ export const STAPPEN = [0, 5, 10, 15, 20, 30, 45, 60]; // minuten in de rij die 
 export function wachtrij(p, a, q, { van = 0, len = 1e4 } = {}) {
   const bij = len < 300 ? KLEIN : BIJ, d = i => afstand([p[i][1], p[i][2]], q), uit = i => d(i) >= bij;
   for (const t1 = p[a][0]; a > 0 && t1 - p[a - 1][0] < 120 && d(a) > 20 && d(a - 1) < d(a) + 6; a--); // loopt de piste onder de lift door, dan is de rit pas een stukje na het vertrek herkend: terug naar het instappunt
+  // een andere app neemt de hele dag op en meet niet als je stilstaat (q[6] zegt dat een punt daarvandaan komt). Kwam je in zo'n gat dichter bij de lift, dan stond je in de rij
+  const slaapt = i => p[i][6] && p[i - 1][6] && p[i][0] - p[i - 1][0] <= SLAAP && d(i - 1) < KLEIN && d(i - 1) - d(i) >= OPGESCHOVEN;
   const t = p[a][0]; let i = a, gat = false;
-  while (i > van && t - p[i - 1][0] < LANG && !uit(i - 1)) { if (p[i][0] - p[i - 1][0] > 120) { gat = true; break; } i--; }
+  while (i > van && t - p[i - 1][0] < LANG && !uit(i - 1)) { if (p[i][0] - p[i - 1][0] > 120 && !slaapt(i)) { gat = true; break; } i--; }
   if (gat || i === a && !(a && t - p[a - 1][0] < 60)) return null; // de telefoon mat even niet: dan kun je overal geweest zijn
   // de gemiddelde plek per minuut, terug vanaf het vertrek: zo telt gps-ruis niet als opschuiven
   const m = []; for (let j = a; j >= i; j--) { const k = Math.floor((t - p[j][0]) / 60), b = m[k] ||= [0, 0, 0]; b[0] += p[j][1]; b[1] += p[j][2]; b[2]++; }

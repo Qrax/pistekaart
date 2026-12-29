@@ -4,6 +4,7 @@ import { topVan, snelheden, VAAG } from './topsnel.js';
 import { wachtrij } from './lifttijd.js';
 
 const MAXFOUT = 40, DREMPEL = 30, CEL = .003;
+const WEG = 800, VLAK = .07; // zoveel meter zonder piste en vlakker dan zoveel: dat is de weg, niet de berg
 export { VAAG };
 
 // regel uit het logboek van de app: seconden,lengte,breedte,nauwkeurigheid,snelheid,hoogte
@@ -93,8 +94,28 @@ export function* verwerkStap(p, h, D, zp = new Zoeker(D.pd.wegen.map(w => ({ id:
   // 2. alles ertussen: afdalingen en stukken omhoog
   const delen = [], gereden = new Map(), tp = [0, 0];
   const vrij = (van, tot) => { if (tot - van > 3) for (const [a, b] of stukken(g.slice(van, tot + 1))) stuk(van + a, van + b); };
+  const op = (a, b, x) => delen.push({ soort: 'op', a, b, t0: p[a][0], t1: p[b][0], h0: Math.round(g[a]), h1: Math.round(g[b]), ...x });
+  // de bus of auto door het dal gaat ook omlaag, en vaak harder dan jij. Een lang, vlak stuk waar geen piste bij ligt is dus geen afdaling: { van, tot, m }
+  const overDeWeg = (a, b) => {
+    const uit = []; let s = null, w = a; const vlak = (i, j, m) => g[i] - g[j] < m * VLAK, sluit = () => {
+      if (s && s.m > WEG && vlak(s.van, s.tot, s.m)) { // de halte ligt vaak naast de piste: de rit begint waar je voor het laatst stilstond
+        const eerst = uit.at(-1)?.tot ?? a; for (let k = s.van, e = 0; k > eerst && e < 400; e += d[k--]) if (v[k] < 1) { s.van = k; break; } uit.push(s);
+      }
+      s = null;
+    };
+    for (let i = a + 1; i <= b; i++) {
+      if (s && v[i] < 1 && s.m - s.hm > 100) { if (vlak(s.hier, i, s.m - s.hm)) s.hier = i, s.hm = s.m; else s = null; } // sta je stil na een steil stuk, dan was dat nog de berg
+      const e = afstand([p[w][1], p[w][2]], [p[i][1], p[i][2]]); if (e < 25 && i < b) continue;
+      if (zp.bij([p[i][1], p[i][2]], 35).size) { if (s && (s.bij += e) > 150) sluit(); } else { s ||= { van: w, tot: w, m: 0, bij: 0, hier: w, hm: 0 }; s.m += e; s.tot = i; s.bij = 0; } w = i; // een piste die even naast de weg ligt telt niet
+    }
+    sluit(); return uit;
+  };
   const stuk = (a, b) => {
-    if (g[b] > g[a]) { delen.push({ soort: 'op', a, b, t0: p[a][0], t1: p[b][0], h0: Math.round(g[a]), h1: Math.round(g[b]) }); return; }
+    if (g[b] > g[a]) return op(a, b);
+    let van = a; for (const x of overDeWeg(a, b)) { if (x.van - van > 3 && g[van] - g[x.van] >= DREMPEL * .8) afdaling(van, x.van); op(x.van, x.tot, { weg: 1, m: Math.round(x.m) }); van = x.tot; }
+    if (van === a || b - van > 3 && g[van] - g[b] >= DREMPEL * .8) afdaling(van, b);
+  };
+  const afdaling = (a, b) => {
     let m = 0, sec = 0, w = a, echt = 0, stil = 0; const per = new Map();
     for (let i = a + 1; i <= b; i++) {
       const dt = p[i][0] - p[i - 1][0]; if (d[i] / dt > .7 && dt < 60) { sec += dt; echt += dt; stil = 0; } else { stil += dt; if (stil <= 180) echt += dt; }
@@ -105,7 +126,7 @@ export function* verwerkStap(p, h, D, zp = new Zoeker(D.pd.wegen.map(w => ({ id:
     const pistes = [...per].filter(([id, x]) => x >= Math.min(250, D.pd.pistes[id].len * .5)).map(([id]) => id);
     for (const id of pistes) gereden.set(id, true);
     // hoe lang de standaard hierover doet, om je eigen tempo uit te halen; alleen als het echt over pistes ging
-    const op = [...per.values()].reduce((q, x) => q + x, 0); if (op > 300 && op > m * .7) { tp[0] += echt; tp[1] += [...per].reduce((q, [id, x]) => q + x / (TEMPO[D.pd.pistes[id].kleur] || 3.5), 0) * m / op; }
+    const opP = [...per.values()].reduce((q, x) => q + x, 0); if (opP > 300 && opP > m * .7) { tp[0] += echt; tp[1] += [...per].reduce((q, [id, x]) => q + x / (TEMPO[D.pd.pistes[id].kleur] || 3.5), 0) * m / opP; }
     const t = topVan(p, { v, d, g, van: a + 2, tot: b - 1, zacht }); // waar en hoe hij gemeten is laat topscherm.js zien
     delen.push({ soort: 'af', a, b, t0: p[a][0], t1: p[b][0], h0: Math.round(g[a]), h1: Math.round(g[b]), m: Math.round(m), top: t.v, ti: t.i, hel: t.hel || 0, sec, pistes });
   };

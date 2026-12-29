@@ -154,7 +154,7 @@ export function maakVlieg(x) {
         for (let i = d.a; i <= d.b; i++) { let X = 0, Y = 0, n = 0; if (kabel) [X, Y] = kabel((i - d.a) / (d.b - d.a)), n = 1; else for (let j = Math.max(d.a, i - 3); j <= Math.min(d.b, i + 3); j++) { X += ruw[j][1]; Y += ruw[j][2]; n++; } const q = [X / n, Y / n]; p[i][1] = q[0]; p[i][2] = q[1]; if (!c.length || i === d.b || Math.hypot((q[0] - c.at(-1)[0]) * 77e3, (q[1] - c.at(-1)[1]) * KY) > 14) c.push(q); }
         if (c.length < 2) continue;
         if (d.soort === 'lift') { const l = D.liften[d.lift]; st.push({ ...lift(l), c: d.neer ? [...l.c].reverse() : l.c }); continue; }
-        if (d.soort !== 'af') { st.push({ lift: true, naam: 'Omhoog', k: 'lift', teken: vak('lopen'), onder: 'Geen bekende lift', c }); continue; }
+        if (d.soort !== 'af') { st.push({ lift: true, naam: d.weg ? 'Bus of auto' : 'Omhoog', k: 'lift', teken: vak(d.weg ? 'bus' : 'lopen'), onder: d.weg ? 'Over de weg' : 'Geen bekende lift', c }); continue; }
         const onder = `Afdaling ${++af} van ${u.afdalingen}`; let nu = null, dan = null, keer = 0, deel = null;
         c.forEach((q, i) => { // een andere piste telt pas als je er een paar metingen op zit
           let b = null; for (const [id, r] of Spoor.zoekers[0].bij(q, 35)) if (!b || r.d < b.d) b = { id, d: r.d }; const id = b?.id ?? null;

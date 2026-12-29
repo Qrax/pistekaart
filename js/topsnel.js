@@ -5,7 +5,8 @@ import { afstand } from './route.js';
 export const VAAG = 20; // meter
 // hoe de dag gerekend is. Hoger: alle dagen worden een keer opnieuw uitgerekend.
 // 2: topsnelheid hoeft niet meer drie metingen lang gehaald te zijn, en de helling telt mee
-export const REKEN = 2;
+// 3: de bus of auto door het dal telt niet meer als afdaling, en de rij bij de lift komt ook uit een dag van Slopes
+export const REKEN = 3;
 /* Tot 29 december 2026 telde de laagste van drie metingen op rij. Bij een meting per 3 seconden moest je je top dus 6 seconden vasthouden. Op tien openbare Slopes-dagen van iemand anders (108 afdalingen) kwam dat
    middenin 7 km/u onder Slopes uit, en op een dag tot 40. Met deze regels is dat 1,5. Slopes zelf telt de helling mee en laat een top gelden die je een seconde of twee vasthoudt (zo staat het in hun uitleg). */
 const STEUN = 1.9, GAT = 10, ERBIJ = .5, REM = 4, HELLING = .5;

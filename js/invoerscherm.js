@@ -66,6 +66,7 @@ export function maakInvoer(x) {
     ['Gereden', `${n.app} telt elke slinger en de helling mee. Mijn dag meet in stappen van 25 meter over de kaart en komt vaak 5 tot 10 procent lager uit.`],
     ['Omlaag', `${n.app} neemt per afdaling het hoogste en het laagste punt, met de hoogte die je telefoon meet. Mijn dag haalt de hoogte uit de kaart.`],
     ['Topsnelheid', `Mijn dag telt een piek alleen als de meting ervoor of erna er dicht bij zit en de afstand ook klopt. Een uitschieter na slechte ontvangst telt in ${n.app} soms wel mee.`],
+    ...(n.a.weg ? [['De bus', `Een rit met de bus of auto telt in Mijn dag niet als afdaling. ${n.app} telt hem vaak wel mee, soms ook als topsnelheid.`]] : []),
     ['Afdalingen en liften', 'Een lange stop of een stukje omhoog is in de ene app een nieuwe afdaling en in de andere niet.'],
   ] : [
     ['Zelfde telling', 'De kaart telt allebei de opnames op dezelfde manier. Het verschil zit dus in de metingen: elke app meet op andere momenten en niet overal is de ontvangst goed.'],
@@ -118,7 +119,7 @@ export function maakInvoer(x) {
   // de telling van Mijn dag werd beter (REKEN): dan ook ons getal naast de andere app. Hun eigen cijfers veranderen niet; telden wij de punten van die app zelf, dan zijn die weg en laten we allebei staan
   let versB = null; async function versNaast(d) {
     const n = haal('naast', {})[d]; if (!n?.a || !n.hun || n.r === REKEN || versB === d) return false; versB = d;
-    try { const t = spoorTekst(d), l = (n.zelf ? eigenPunten(t) : leesPunten(t)).filter(q => inKader([q[1], q[2]])), a = l.length > 20 ? await cijfersVan(l) : null, nu = haal('naast', {}); if (!nu[d]) return false; nu[d] = { ...nu[d], r: REKEN, ...(a && { a: { ...nu[d].a, top: a.top } }) }; bewaar('naast', nu); return !!a && a.top !== n.a.top; } finally { versB = null; }
+    try { const t = spoorTekst(d), l = (n.zelf ? eigenPunten(t) : leesPunten(t)).filter(q => inKader([q[1], q[2]])), a = l.length > 20 ? await cijfersVan(l) : null, nu = haal('naast', {}); if (!nu[d]) return false; const { samen, ...rest } = nu[d]; nu[d] = { ...rest, r: REKEN, ...(samen && (!a || a.af === n.a.af) && { samen }), ...(a && { a }) }; bewaar('naast', nu); return !!a && ['top', 'af', 'daal', 'm'].some(k => a[k] !== n.a[k]); } finally { versB = null; }
   }
   const bronTekst = d => { const b = haal('dagbron', {})[d]; return b ? `${b.d ? 'Aangevuld met' : 'Ingelezen uit'} ${esc(en(b.a))}.` : ''; };
   return { DOE: { invoer: toonInvoer, invoerkies: kiesBestand, invoerja: zetErbij, invoerklok: v => { if (!ruw) return; ruw.keuze = +v ? 1 : 0; reken(++bezig); } }, naast: d => dagInGebied(d) ? naastHtml(haal('naast', {})[d]) : '', lees, uitAndroid: () => uitAndroid(), bronTekst, versNaast, wis: d => { const b = haal('dagbron', {}); if (b[d]) { delete b[d]; bewaar('dagbron', b); } const l = haal('naast', {}); if (l[d]) { delete l[d]; bewaar('naast', l); } },

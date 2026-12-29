@@ -9,7 +9,7 @@ import { hoe } from './meldingen.js';
 import { themaKeuze, kiesThema, isDonker } from './thema.js';
 import { GB, GEBIEDEN } from './gebied.js';
 import { feedbackRij } from './feedbackscherm.js';
-export const NIEUW = 27; // elke update met iets nieuws: een hoger, en hieronder een blokje uit(nummer, [...]) erbij
+export const NIEUW = 28; // elke update met iets nieuws: een hoger, en hieronder een blokje uit(nummer, [...]) erbij
 
 export function maakNieuw(x) {
   const { $, D, S, F, toon, vak, icoon, doe, wacht } = x, el = $('#tour'); let i = -1, terug = null;
@@ -28,7 +28,9 @@ export function maakNieuw(x) {
   const linga = async s => { doe('open:p:' + piste().id); await wacht(500); document.querySelector(s)?.scrollIntoView({ block: 'center' }); };
   // elk onderdeel weet in welke update het kwam. De laatste update staat voorop en daarbinnen het belangrijkste eerst: in die volgorde laat Harry het zien
   const uit = (v, l) => l.map(q => Object.assign(q, { v }));
-  const ALLES = [...uit(27, [
+  const ALLES = [...uit(28, [
+    ['klok', '#ff3b30', 'Je tijd in de rij', 'Mijn dag telt op hoe lang je bij de liften stond, ook in een dag uit Slopes. Een rit met de bus telt niet meer als afdaling.', ['.tijdbalk', '[data-do="invoer"]'], dagje],
+  ]), ...uit(27, [
     ...(GB.winterfoto ? [['berg', '#1f9fd1', 'Winterfoto', 'Echte satellietbeelden met witte bergen onder de pistes. Kies Winterfoto bij Kaartlagen. Het is niet de sneeuw van vandaag.', '#knoppen [data-do=filter]', async () => { const was = F.sat; terug = () => { if (was !== 'winter') doe('satstil:' + (was ? 1 : 0)); }; doe('dicht'); await doe('satstil:winter'); x.map.easeTo({ center: GB.foto_kijk, zoom: 13, duration: 900 }); }]] : []),
     ['piste', '#0a6ae0', 'Pistes nagelopen', 'Er kloppen meer namen, kleuren en lengtes. Een dunne, bleke piste meldt het station niet. Wat elke lijn betekent staat bij Kaartlagen.', ['.lijnen', '.stijlen'], () => doe('filter')],
     ['wijs', '#5e5ce6', 'Geef je feedback', 'Werkt er iets niet of heb je een idee? Schrijf het op en tik in de app aan wat je bedoelt. Er gaat een plaatje mee, zonder je plek of je thuis. Een foto kan ook.', '.fb-twee', () => doe('feedback'), () => x.kan('feedback')],
