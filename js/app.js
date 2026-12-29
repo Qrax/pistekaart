@@ -31,7 +31,7 @@ import { maakZon } from './zonscherm.js';
 import { maakJacht } from './jachtscherm.js';
 import { maakVandaag } from './vandaagscherm.js';
 import { welkeDag } from './vandaag.js';
-import { tekenStappen, busMerken, maakPunten } from './routebeeld.js';
+import { tekenStappen, busMerken, maakPunten, routeBijDag, routeStap, zetKeuze } from './routebeeld.js';
 import { maakKaart, zetSatelliet, vul, zetPak, hoogte, hoogteVeld, herstel, ml, fc, lijn, punt } from './kaart.js';
 
 document.querySelectorAll('[data-i]').forEach(e => { e.innerHTML = icoon(e.dataset.i); });
@@ -141,14 +141,14 @@ function evenKijken() {
   S.terug = { blijf: true, naam: van === 'plan' ? 'Je plan' : 'Mijn dag', lijn: van === 'plan' ? S.res : null, doe: async () => { if (van === 'plan') samen.toonPlan(false); else if (await toonDag() === false) return; if (bladOp === van) zetLaag(); } }; return true;
 }
 function sluit(naarKaart = true) {
-  if (S.terug?.lijn && S.terug.lijn === S.res) planLijnWeg(); S.terug = null;
+  if (S.terug?.lijn && S.terug.lijn === S.res || !S.onder && !nieuw?.bezig() && document.body.classList.contains('heeft-route')) planLijnWeg(); S.terug = null; // geen route zonder blad of balk: dan bleef de kaart lichter en kon je hem niet weghalen
   if (B.open) { B.open = false; B.vol = B.laag = false; bladOp = null; schik(); B.weg = setTimeout(() => { blad.hidden = true; }, smal() ? 450 : 0); }
-  map.getSource('keuze').setData(fc([])); map.getSource('spoor').setData(fc([])); dagModus(false);
+  zetKeuze(map, []); map.getSource('spoor').setData(fc([])); dagModus(false);
   if (naarKaart) tabAan('kaart');
 }
 const ruimte = () => smal() ? { top: 120, left: 74, right: 74, bottom: 40 + Math.max(balkHoog() + (S.onder ? 70 : 0), B.open ? Math.min(blad.offsetHeight - B.y, halfHoog()) : 0) } : { top: 60, left: 440, right: 90, bottom: 60 };
 const volgUit = () => { S.volg = false; $('#kgps').setAttribute('aria-pressed', 'false'); };
-function dagModus(aan) { for (const l of ['dag-waas', 'dagspoor-rand', 'dagspoor']) map.setLayoutProperty(l, 'visibility', aan ? 'visible' : 'none'); document.body.classList.toggle('dagop', aan); jacht?.aan(aan); }
+function dagModus(aan) { for (const l of ['dag-waas', 'dagspoor-rand', 'dagspoor']) map.setLayoutProperty(l, 'visibility', aan ? 'visible' : 'none'); document.body.classList.toggle('dagop', aan); routeBijDag(map, aan); jacht?.aan(aan); }
 // het midden van het stuk kaart dat vrij is. Geen 'padding' in flyTo: die blijft hangen en telt bij fitBounds nog eens mee, en dan schiet de kaart het gebied uit
 const midden = () => { const r = ruimte(); return [(r.left - r.right) / 2, (r.top - r.bottom) / 2]; };
 function pas(cs, z = 15.2) {
@@ -207,7 +207,7 @@ function profiel(p) {
 function toonPiste(id, vlieg) {
   const p = D.pd.pistes[id], s = stand.piste(id), delen = stand.pisteDelen(id), k = kleurVan(p);
   const cs = p.w.flatMap(i => D.pd.wegen[i].c);
-  map.getSource('keuze').setData(fc(p.w.map(i => lijn(D.pd.wegen[i].c, { k }))));
+  zetKeuze(map, p.w.map(i => lijn(D.pd.wegen[i].c, { k })));
   const oud = delen.length && !stand.vanVandaag;
   const overdag = avond() && s !== 'o' && { o: 'Nu dicht, was vandaag open', m: 'Nu dicht, was vandaag deels open' }[stand.dagPiste(id)];
   const uitleg = !GB.stand ? 'Voor dit gebied is er geen live stand' : !stand.data ? 'Er is nog geen stand opgehaald' : !delen.length ? 'De officiële site noemt deze piste niet apart' : oud ? versheid(delen[0].t) : versheid(delen[0].t);
@@ -239,7 +239,7 @@ function liftStand(id) {
 }
 function toonLift(id, vlieg) {
   const l = D.liften[id], q = liftStand(id), s = stand.lift(id);
-  map.getSource('keuze').setData(fc([lijn(l.c, {})]));
+  zetKeuze(map, [lijn(l.c, {})]);
   const extra = [l.zit && `${l.zit} personen per ${l.soort === 'stoeltjeslift' ? 'stoel' : 'cabine'}`, l.kap && 'met kap', l.warm && 'verwarmd', l.beide && 'ook naar beneden te nemen'].filter(Boolean).join(', ');
   toon(`${kop(vak(l.soort), esc(l.naam || SOORTNAAM[l.soort]), `${SOORTNAAM[l.soort]} · ${esc(l.station)}`)}
     <div class="stand">${q.h}<small>${q.u}</small></div>
@@ -255,7 +255,7 @@ function toonLift(id, vlieg) {
 const uren = t => t.replace(/\bMo\b/g, 'ma').replace(/\bTu\b/g, 'di').replace(/\bWe\b/g, 'wo').replace(/\bTh\b/g, 'do').replace(/\bFr\b/g, 'vr').replace(/\bSa\b/g, 'za').replace(/\bSu\b/g, 'zo').replace(/\bPH\b/g, 'feestdagen').replace(/\boff\b/g, 'dicht').replace(/\bDec\b/g, 'dec').replace(/\bJun\b/g, 'juni').replace(/\bJul\b/g, 'juli').replace(/\bAug\b/g, 'aug').replace(/\bApr\b/g, 'apr').replace(/\bJan\b/g, 'jan').replace(/\bFeb\b/g, 'feb').replace(/\bSep\b/g, 'sept').replace(/\bNov\b/g, 'nov').replace(/\bMay\b/g, 'mei').replace(/\bMar\b/g, 'mrt').replace(/\bOct\b/g, 'okt').replace(/;\s*/g, ', ').replace(/-/g, '–');
 function toonPlek(i, vlieg) {
   const q = D.plekken[i], d = S.gps ? afstand(S.gps.ll, q.ll) : null;
-  map.getSource('keuze').setData(fc([]));
+  zetKeuze(map, []);
   const tel = q.tel?.split(';')[0].trim(), web = q.web && (/^https?:/.test(q.web) ? q.web : 'https://' + q.web);
   toon(`${kop(vak(q.c === 'top' || q.c === 'col' ? 'berg' : q.c === 'plaats' ? 'punt' : q.c), esc(q.n || q.s || PLEKNAAM[q.c]), esc(q.c === 'plaats' ? 'Plaats' : q.s || PLEKNAAM[q.c]) + (q.keuken || q.zoek ? ' · ' + esc(q.keuken ? q.keuken.replace(/[;_]/g, ' ') : q.zoek) : ''))}
     <div class="acties">${knopA('naar:q:' + i, 'route', 'Route', { hoofd: true, lang: 'Route hierheen' })}${tel ? `<a class="a" href="tel:${esc(tel.replace(/[^+\d]/g, ''))}">${icoon('tel')}Bel</a>` : ''}${web ? `<a class="a" href="${esc(web)}" target="_blank" rel="noopener">${icoon('web')}Website</a>` : ''}${ster('q', i)}</div>
@@ -477,7 +477,7 @@ function toonRoute(her = true, vlieg = true) {
 }
 function tekenRoute(r) {
   onderweg?.uit(); samen?.afspreken.uit();
-  map.getSource('keuze').setData(fc([]));
+  zetKeuze(map, []);
   tekenStappen(map, D, r ? r.stappen : []);
   merk(r ? [{ ll: r.lijn[0], n: '', k: '#34c759' }, { ll: r.lijn.at(-1), n: R.naar.naam, k: '#ff3b30' }, ...busMerken(r.stappen)] : []);
   document.body.classList.toggle('heeft-route', !!r);
@@ -1027,7 +1027,7 @@ function opKaart() {
     vallen = maakVallen({ $, D, S, Spoor, map, samen, spoorAan, toon, toonDag, melding, schakel, knopA, tip, kop, maat, pas, zetHalf, midden, merk, tabAan, dagNaam, kmu, volgUit, bladOp: () => bladOp, groepVers: () => groepVers() }); Object.assign(DOE, vallen.DOE);
     invoer = maakInvoer({ toon, melding, icoon, tip, tabAan, dagNaam, bladOp: () => bladOp, spoorTekst, spoorSchrijf, open: d => DOE.dagkies(d) }); Object.assign(DOE, invoer.DOE);
     zetStations(D.pd.pistes); wens = maakWens({ $, D, S, R, net, stand, toon, melding, bord, pnaam, tip, sneeuw: () => sneeuw.wens, routeModus, opties, plek, merk, startGps, zetRoute, bladOp: () => bladOp, doe: d => DOE[d]() }); Object.assign(DOE, wens.DOE);
-    onderweg = maakOnderweg({ $, D, S, R, map, melding, merk, bord, vak, pnaam, kleurVan, SOORTNAAM, routeModus, rekenRoute, tekenRoute, toonRoute, sluit, startGps, bladOp: () => bladOp, tour: () => !!nieuw?.bezig() }); Object.assign(DOE, onderweg.DOE);
+    onderweg = maakOnderweg({ $, D, S, R, map, melding, merk, bord, vak, pnaam, kleurVan, SOORTNAAM, routeModus, rekenRoute, tekenRoute, toonRoute, sluit, startGps, routeStap, bladOp: () => bladOp, tour: () => !!nieuw?.bezig() }); Object.assign(DOE, onderweg.DOE);
     S.speelMag = () => Spoor.klaar?.p.length > 4;
     vlucht = maakVlieg({ $, D, S, Spoor, map, icoon, bord, vak, pnaam, kleurVan, SOORTNAAM, melding, hoogteVeld, volgUit, tekenDag, bladOp: () => bladOp }); Object.assign(DOE, vlucht.DOE); window.kaartTest.vlieg = vlucht;
     zon = maakZon({ D, S, F, map, melding, schakel, sluit, toonEten, haalWeer, volgUit, bladOp: () => bladOp, geschiedenis, soorten: () => sneeuw.wens.so() }); Object.assign(DOE, zon.DOE); window.kaartTest.zon = zon;

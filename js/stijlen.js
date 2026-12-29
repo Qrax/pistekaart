@@ -83,14 +83,13 @@ const pijl = k => doek(42, 42, g => { g.lineWidth = 7; g.lineCap = g.lineJoin = 
 const lamp = () => doek(96, 96, g => { const v = g.createRadialGradient(48, 48, 0, 48, 48, 48); v.addColorStop(0, 'rgba(255,250,228,1)'); v.addColorStop(.1, 'rgba(255,238,190,.95)'); v.addColorStop(.17, 'rgba(255,222,150,.42)'); v.addColorStop(.5, 'rgba(255,205,120,.13)'); v.addColorStop(1, 'rgba(255,200,110,0)'); g.fillStyle = v; g.fillRect(0, 0, 96, 96); });
 
 const pijlLaag = (beeld, o = {}) => ({ id: 's-pijl', type: 'symbol', source: 'pistes', minzoom: 13, filter: ['all', ['!=', ['get', 'k'], 'geen'], ...(o.filter || [])], layout: { 'symbol-placement': 'line', 'symbol-spacing': o.ruim || 96, 'icon-image': beeld, 'icon-size': o.maat || Z(13, .42, 15, .72, 17, 1.15), 'icon-rotation-alignment': 'map', 'icon-padding': 0 } }); // wijkt voor de namen
-// route en keuze als gouden lijn bovenop een brede baan; de band eronder zou onder de sneeuw verdwijnen
-const alleenPiste = b => b === 'route' ? { filter: ['==', ['get', 's'], 0] } : {}; // bus, lift en lopen hebben hun eigen lijn in kaart.js
-const goud = (vanaf, breed) => ['keuze', 'route'].flatMap(b => [{ id: `s-${b}-rand`, type: 'line', source: b, ...alleenPiste(b), minzoom: vanaf, layout: rond, paint: { 'line-color': '#5c4a00', 'line-width': ['interpolate', ['linear'], ['zoom'], vanaf, breed * .5 + 1.6, 17, breed + 3], 'line-opacity': ZL(vanaf, 0, vanaf + .3, .9) } }, { id: `s-${b}`, type: 'line', source: b, ...alleenPiste(b), minzoom: vanaf, layout: rond, paint: { 'line-color': '#ffcc00', 'line-width': ['interpolate', ['linear'], ['zoom'], vanaf, breed * .5, 17, breed], 'line-opacity': ZL(vanaf, 0, vanaf + .3, 1) } }]);
+// de keuze als gouden lijn bovenop een brede baan; de band eronder zou onder de sneeuw verdwijnen. De route ligt altijd boven alles (kaart.js)
+const goud = (vanaf, breed) => ['keuze'].flatMap(b => [{ id: `s-${b}-rand`, type: 'line', source: b, minzoom: vanaf, layout: rond, paint: { 'line-color': '#5c4a00', 'line-width': ['interpolate', ['linear'], ['zoom'], vanaf, breed * .5 + 1.6, 17, breed + 3], 'line-opacity': ZL(vanaf, 0, vanaf + .3, .9) } }, { id: `s-${b}`, type: 'line', source: b, minzoom: vanaf, layout: rond, paint: { 'line-color': '#ffcc00', 'line-width': ['interpolate', ['linear'], ['zoom'], vanaf, breed * .5, 17, breed], 'line-opacity': ZL(vanaf, 0, vanaf + .3, 1) } }]);
 const SPOOR = d => d ? { ...MAAN, zwart: '#f3f6fb' } : DAG; // zwart is 's nachts een donkere baan met een lichte rand
 const VERF = d => d ? { ...MAAN, zwart: '#0b0e15' } : { ...DAG, blauw: '#1467cf', zwart: '#24242c' }, css = c => `rgb(${c.map(Math.round)})`;
 const kwast = (p, f = 1) => Z(9.5, 1.5 * f + p * .3, 11, 2.4 * f + p * .5, 12.5, 4.6 * f + p * .8, 14, 9.5 * f + p, 17, 27 * f + p * 2), strak = (p = 0) => Z(9.5, 1.2 + p * .3, 11, 2 + p * .4, 12.5, 3.8 + p * .8, 14, 8 + p, 17, 19 + p * 1.6);
-// de gele band van keuze en route, breder dan de piste zelf
-const band = br => Object.fromEntries(['keuze', 'route'].flatMap(b => [[b, { 'line-width': br(9) }], [b + '-rand', { 'line-width': br(12), 'line-opacity': .8 }]]));
+// de gele band van de keuze, breder dan de piste zelf
+const band = br => Object.fromEntries(['keuze'].flatMap(b => [[b, { 'line-width': br(9) }], [b + '-rand', { 'line-width': br(12), 'line-opacity': .8 }]]));
 const oud = { 'piste-rand': weg, piste: weg, 'piste-dicht-rand': weg, 'piste-dicht': weg, 'piste-pijl': weg };
 
 export const STIJLEN = [
@@ -171,7 +170,7 @@ export const stijlBeelden = (m, map = m) => { const s = map.stijl_; for (const [
 function teken(map) {
   const s = map.stijl_, d = map.nacht_; for (const l of map.lagen_ || []) if (map.getLayer(l)) map.removeLayer(l); map.lagen_ = [];
   for (const b of map.beelden_ || []) if (map.hasImage(b)) map.removeImage(b); map.beelden_ = (s.beelden?.(d) || []).map(x => x[0]); stijlBeelden(map);
-  for (const x of s.lagen?.(d) || []) { const [voor, l] = Array.isArray(x) ? x : ['piste-deels', x]; map.addLayer(l, /^s-(keuze|route)/.test(l.id) ? 'piste-pijl' : voor === 'onder' ? (map.getLayer('sneeuw') ? 'sneeuw' : 'keuze-rand') : voor); map.lagen_.push(l.id); }
+  for (const x of s.lagen?.(d) || []) { const [voor, l] = Array.isArray(x) ? x : ['piste-deels', x]; map.addLayer(l, /^s-keuze/.test(l.id) ? 'piste-pijl' : voor === 'onder' ? (map.getLayer('sneeuw') ? 'sneeuw' : 'keuze-rand') : voor); map.lagen_.push(l.id); }
 }
 export async function kiesStijl(map, D, id, onthoud = true) {
   const s = vind(id); if (onthoud) bewaar('stijl', s.id);

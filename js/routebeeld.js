@@ -34,10 +34,26 @@ function volg(pd, s) {
   }
   return uit;
 }
+// Wat van de route te zien is. Bij Mijn dag gaat hij weg, want daar gaat het om je eigen spoor. Kies je iets anders op de kaart, dan gaat de waas even weg
+const LAGEN = ['route-rand', 'route', 'route-kleur', 'route-loop-rand', 'route-loop', 'route-bus-rand', 'route-bus', 'route-bus-streep', 'route-lift-rand', 'route-lift', 'route-lift-blok', 'route-pijl', 'route-naam', 'route-lift-t'];
+const Z = { route: false, keuze: false, dag: false, stap: 0 }, zet = (map, l, aan) => { if (map.getLayer(l)) map.setLayoutProperty(l, 'visibility', aan ? 'visible' : 'none'); };
+function zicht(map) { zet(map, 'route-waas', Z.route && !Z.keuze && !Z.dag); for (const l of LAGEN) zet(map, l, Z.route && !Z.dag); }
+export function zetKeuze(map, f) { map.getSource('keuze').setData(fc(f)); if (Z.keuze !== !!f.length) { Z.keuze = !!f.length; zicht(map); } }
+export function routeBijDag(map, dag) { if (Z.dag !== dag) { Z.dag = dag; zicht(map); } }
+// onderweg: wat je gehad hebt wordt dun en licht, zodat je ziet waar je nog heen moet
+export function routeStap(map, n) {
+  if (Z.stap === n) return; Z.stap = n;
+  for (const l of LAGEN) { const s = map.getLayer(l)?.type === 'symbol', oud = l === 'route-rand' ? .55 : l === 'route-loop-rand' ? .92 : 1; for (const q of s ? ['icon-opacity', 'text-opacity'] : ['line-opacity']) map.setPaintProperty(l, q, n ? ['case', ['<', ['get', 'i'], n], s ? 0 : oud * .28, oud] : oud); }
+}
 // zet de stappen van een route of plan op de kaart en werkt de legenda bij; de enige plek die de bron 'route' vult.
 // Een stuk met de bus heeft `bus` (nummer in lijnen van bus.json) en `halte` en `uit` (nummers in haltes), om er op te kunnen tikken: laag route-bus
+const naamEnKleur = (D, s) => {
+  if (s.s === SOORT.LIFT) { const n = D.liften[s.ref]?.naam; return n ? { n } : {}; } if (soort(s) !== SOORT.PISTE) return {};
+  const p = typeof s.ref === 'number' ? D.pd.pistes[s.ref] : null, v = p ? null : D.pd.vlakken?.[+String(s.ref ?? '').slice(1)]; return { k: p?.kleur || v?.k || 'geen', ...(p?.naam ? { n: p.naam } : {}) };
+};
 export function tekenStappen(map, D, stappen) {
-  map.getSource('route').setData(fc(stappen.map((s, i) => ({ type: 'Feature', properties: { s: soort(s), i, ...(s.s === SOORT.LIFT ? { t: D.liften[s.ref]?.soort || 'gondel' } : {}), ...(s.bus ? { bus: s.bus.l, halte: s.bus.vanH, uit: s.bus.uitH } : {}) }, geometry: { type: 'LineString', coordinates: overPiste(D.pd, s) } }))));
+  routeStap(map, 0); Z.route = !!stappen.length; zicht(map);
+  map.getSource('route').setData(fc(stappen.map((s, i) => ({ type: 'Feature', properties: { s: soort(s), i, ...naamEnKleur(D, s), ...(s.s === SOORT.LIFT ? { t: D.liften[s.ref]?.soort || 'gondel' } : {}), ...(s.bus ? { bus: s.bus.l, halte: s.bus.vanH, uit: s.bus.uitH } : {}) }, geometry: { type: 'LineString', coordinates: overPiste(D.pd, s) } }))));
   legenda(stappen);
 }
 

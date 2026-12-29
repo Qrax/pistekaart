@@ -111,13 +111,11 @@ export async function maakKaart(el, D, start) {
   const L = (l, voor) => map.addLayer(l, voor), rond = { 'line-cap': 'round', 'line-join': 'round' };
   const dicht = ['==', ['get', 's'], 'd'], nietDicht = ['!=', ['get', 's'], 'd'];
   L({ id: 'vlakken', type: 'fill', source: 'vlakken', paint: { 'fill-color': kleurExpr, 'fill-opacity': ['case', dicht, .06, .17] } });
-  // keuze en route liggen als brede gele band onder de piste, zodat de pistekleur zichtbaar blijft. s is SOORT uit route.js: 0 piste, 1 lift, 2 lopen, 4 bus
+  // de keuze ligt als brede gele band onder de piste, zodat de pistekleur zichtbaar blijft. s is SOORT uit route.js: 0 piste, 1 lift, 2 lopen, 4 bus
   const bij = s => ['==', ['get', 's'], s];
   L({ id: 'keuze-rand', type: 'line', source: 'keuze', layout: rond, paint: { 'line-color': '#5c4a00', 'line-width': Z(10, 7.4, 13, 13, 17, 29), 'line-opacity': .55 } });
   L({ id: 'keuze', type: 'line', source: 'keuze', layout: rond, paint: { 'line-color': '#ffcc00', 'line-width': Z(10, 6, 13, 11, 17, 25) } });
   L({ id: 'nauw', type: 'fill', source: 'nauw', paint: { 'fill-color': '#007aff', 'fill-opacity': .13 } });
-  L({ id: 'route-rand', type: 'line', source: 'route', filter: bij(0), layout: rond, paint: { 'line-color': '#5c4a00', 'line-width': Z(10, 8, 13, 13, 17, 29), 'line-opacity': .55 } });
-  L({ id: 'route', type: 'line', source: 'route', filter: bij(0), layout: rond, paint: { 'line-color': '#ffcc00', 'line-width': Z(10, 6.5, 13, 11, 17, 25) } });
   const breed = Z(9.5, .9, 11, 1.5, 12.5, 2.8, 14, 5, 17, 13);
   L({ id: 'piste-rand', type: 'line', source: 'pistes', filter: nietDicht, layout: rond, paint: { 'line-color': '#fff', 'line-width': Z(9.5, 1.8, 11, 2.8, 12.5, 4.8, 14, 8, 17, 18), 'line-opacity': .92 } });
   L({ id: 'piste', type: 'line', source: 'pistes', filter: nietDicht, layout: { ...rond, 'line-sort-key': ['match', ['get', 'k'], 'zwart', 4, 'rood', 3, 'blauw', 2, 'groen', 1, 0] }, paint: { 'line-color': kleurExpr, 'line-width': breed, 'line-opacity': ['case', ['==', ['get', 'k'], 'geen'], .75, 1] } });
@@ -129,16 +127,6 @@ export async function maakKaart(el, D, start) {
   L({ id: 'lift-rand', type: 'line', source: 'liften', paint: { 'line-color': '#fff', 'line-width': Z(10, 2, 13, 4.4, 17, 8), 'line-opacity': .85 } });
   L({ id: 'lift', type: 'line', source: 'liften', filter: nietDicht, paint: { 'line-color': '#33425c', 'line-width': Z(10, .9, 13, 2, 17, 3.6) } });
   L({ id: 'lift-dicht', type: 'line', source: 'liften', filter: dicht, paint: { 'line-color': '#8b97a8', 'line-width': Z(10, .8, 13, 1.8, 17, 3.2), 'line-dasharray': [2.4, 1.8] } });
-  // in een route: lopen is een rij stippen, de bus een weg met een witte streep, de lift een donkere kabel met gele blokjes. Ze liggen boven de pistes en hebben altijd een witte rand, dus ook in het donker en op de luchtfoto
-  L({ id: 'route-loop-rand', type: 'line', source: 'route', filter: bij(2), layout: rond, paint: { 'line-color': '#fff', 'line-width': Z(10, 4.4, 13, 7, 17, 13), 'line-opacity': .92 } });
-  L({ id: 'route-loop', type: 'line', source: 'route', filter: bij(2), layout: rond, paint: { 'line-color': '#10233d', 'line-width': Z(10, 2.4, 13, 4, 17, 7.6), 'line-dasharray': [0, 1.9] } });
-  L({ id: 'route-bus-rand', type: 'line', source: 'route', filter: bij(4), layout: rond, paint: { 'line-color': '#fff', 'line-width': Z(10, 5.6, 13, 10, 17, 21) } });
-  L({ id: 'route-bus', type: 'line', source: 'route', filter: bij(4), layout: rond, paint: { 'line-color': BUSKLEUR, 'line-width': Z(10, 3.6, 13, 7, 17, 16) } });
-  L({ id: 'route-bus-streep', type: 'line', source: 'route', filter: bij(4), minzoom: 11, paint: { 'line-color': '#fff', 'line-width': Z(11, 1, 13, 1.6, 17, 3), 'line-dasharray': [4, 3.4] } });
-  L({ id: 'route-lift-rand', type: 'line', source: 'route', filter: bij(1), layout: rond, paint: { 'line-color': '#fff', 'line-width': Z(10, 5.2, 13, 9, 17, 17) } });
-  L({ id: 'route-lift', type: 'line', source: 'route', filter: bij(1), layout: rond, paint: { 'line-color': '#10233d', 'line-width': Z(10, 3.4, 13, 6, 17, 12) } });
-  L({ id: 'route-lift-blok', type: 'line', source: 'route', filter: bij(1), paint: { 'line-color': '#ffcc00', 'line-width': Z(10, 1.5, 13, 2.6, 17, 5.4), 'line-dasharray': [1, 1.7] } });
-  L({ id: 'route-pijl', type: 'symbol', source: 'route', minzoom: 11, filter: bij(0), layout: { 'symbol-placement': 'line', 'symbol-spacing': 120, 'icon-image': 'rpijl', 'icon-size': Z(11, .6, 15, .95), 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
   L({ id: 'n-teken', type: 'symbol', source: 'pistes', minzoom: 11.6, filter: ['in', ['get', 'k'], ['literal', ['groen', 'blauw', 'rood', 'zwart']]], layout: { visibility: 'none', 'symbol-placement': 'line', 'symbol-spacing': 170, 'icon-image': ['concat', 't-', ['get', 'k']], 'icon-size': Z(11.6, .72, 14, .95, 17, 1.3), 'icon-rotation-alignment': 'viewport', 'icon-padding': 10 } });
   L({ id: 'raak', type: 'line', source: 'pistes', paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': 26 } });
   L({ id: 'raak-lift', type: 'line', source: 'liften', paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': 22 } });
@@ -159,7 +147,23 @@ export async function maakKaart(el, D, start) {
   L({ id: 'n-piste', type: 'symbol', source: 'namen', minzoom: 12.9, layout: { ...tekst(['get', 'n'], Z(12.9, 11.5, 16, 16), 'Kaart 750', { 'symbol-placement': 'line', 'symbol-spacing': 380, 'text-offset': [0, 1], 'text-max-angle': 38, 'text-padding': 3 }) }, paint: { ...halo(kleurExpr, 2), 'text-opacity': ['case', dicht, .62, 1] } });
   L({ id: 'n-liftpunt', type: 'symbol', source: 'liftpunt', minzoom: 11.4, layout: { 'icon-image': ['concat', 'l-', ['get', 't'], ['case', dicht, '-d', '']], 'icon-size': Z(11.4, .5, 13, .74, 16, 1.05), 'icon-padding': 0, 'symbol-sort-key': ['match', ['get', 't'], 'gondel', 0, 'kabelbaan', 0, 'stoeltjeslift', 1, 3] } });
   L({ id: 'n-plaats', type: 'symbol', source: 'plekken', filter: ['all', ['==', ['get', 'c'], 'plaats'], ['in', ['get', 's'], ['literal', ['town', 'village']]]], layout: tekst(['get', 'n'], Z(9.4, 12, 12, 15, 15, 19), 'Kaart 750', { 'text-max-width': 7, 'text-padding': 4 }), paint: halo('#1d1d1f', 2) });
-  L({ id: 'route-lift-t', type: 'symbol', source: 'route', filter: bij(1), minzoom: 11.6, layout: { 'symbol-placement': 'line-center', 'icon-image': ['concat', 'l-', ['get', 't']], 'icon-size': Z(11.6, .8, 14, 1, 17, 1.25), 'icon-rotation-alignment': 'viewport', 'icon-padding': 1 } });
+  // Een route of dagplan is het enige dat vol in kleur staat: een waas haalt al het andere terug, namen ook. Daarboven de route: de piste in haar eigen kleur met een gele rand,
+  // de lift een donkere kabel met gele blokjes, de bus een weg met een witte streep, lopen een rij stippen. Zichtbaar maken doet js/routebeeld.js
+  L({ id: 'route-waas', type: 'background', layout: uit, paint: { 'background-color': '#eef3f9', 'background-opacity': .58 } });
+  L({ id: 'route-rand', type: 'line', source: 'route', filter: bij(0), layout: rond, paint: { 'line-color': '#5c4a00', 'line-width': Z(10, 8, 13, 13, 17, 29), 'line-opacity': .55 } });
+  L({ id: 'route', type: 'line', source: 'route', filter: bij(0), layout: rond, paint: { 'line-color': '#ffcc00', 'line-width': Z(10, 6.5, 13, 11, 17, 25) } });
+  L({ id: 'route-kleur', type: 'line', source: 'route', filter: bij(0), layout: rond, paint: { 'line-color': kleurExpr, 'line-width': Z(10, 2.6, 13, 5.4, 17, 14) } });
+  L({ id: 'route-loop-rand', type: 'line', source: 'route', filter: bij(2), layout: rond, paint: { 'line-color': '#fff', 'line-width': Z(10, 4.4, 13, 7, 17, 13), 'line-opacity': .92 } });
+  L({ id: 'route-loop', type: 'line', source: 'route', filter: bij(2), layout: rond, paint: { 'line-color': '#10233d', 'line-width': Z(10, 2.4, 13, 4, 17, 7.6), 'line-dasharray': [0, 1.9] } });
+  L({ id: 'route-bus-rand', type: 'line', source: 'route', filter: bij(4), layout: rond, paint: { 'line-color': '#fff', 'line-width': Z(10, 5.6, 13, 10, 17, 21) } });
+  L({ id: 'route-bus', type: 'line', source: 'route', filter: bij(4), layout: rond, paint: { 'line-color': BUSKLEUR, 'line-width': Z(10, 3.6, 13, 7, 17, 16) } });
+  L({ id: 'route-bus-streep', type: 'line', source: 'route', filter: bij(4), minzoom: 11, paint: { 'line-color': '#fff', 'line-width': Z(11, 1, 13, 1.6, 17, 3), 'line-dasharray': [4, 3.4] } });
+  L({ id: 'route-lift-rand', type: 'line', source: 'route', filter: bij(1), layout: rond, paint: { 'line-color': '#fff', 'line-width': Z(10, 5.2, 13, 9, 17, 17) } });
+  L({ id: 'route-lift', type: 'line', source: 'route', filter: bij(1), layout: rond, paint: { 'line-color': '#10233d', 'line-width': Z(10, 3.4, 13, 6, 17, 12) } });
+  L({ id: 'route-lift-blok', type: 'line', source: 'route', filter: bij(1), paint: { 'line-color': '#ffcc00', 'line-width': Z(10, 1.5, 13, 2.6, 17, 5.4), 'line-dasharray': [1, 1.7] } });
+  L({ id: 'route-pijl', type: 'symbol', source: 'route', minzoom: 11, filter: ['!=', ['get', 's'], 2], layout: { 'symbol-placement': 'line', 'symbol-spacing': 120, 'icon-image': 'rpijl', 'icon-size': Z(11, .6, 15, .95), 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
+  L({ id: 'route-naam', type: 'symbol', source: 'route', minzoom: 12.4, filter: ['all', ['has', 'n'], ['!=', ['get', 's'], 1]], layout: tekst(['get', 'n'], Z(12.4, 12, 16, 16), 'Kaart 750', { 'symbol-placement': 'line', 'symbol-spacing': 420, 'text-offset': [0, 1.25], 'text-max-angle': 38, 'text-padding': 3 }), paint: halo(kleurExpr, 2) });
+  L({ id: 'route-lift-t', type: 'symbol', source: 'route', filter: bij(1), minzoom: 11.6, layout: { 'symbol-placement': 'line-center', 'icon-image': ['concat', 'l-', ['get', 't']], 'icon-size': Z(11.6, .8, 14, 1, 17, 1.25), 'icon-rotation-alignment': 'viewport', 'icon-padding': 1, ...tekst(['step', ['zoom'], '', 12.4, ['coalesce', ['get', 'n'], '']], Z(12.4, 12, 16, 15), 'Kaart 750', { 'text-offset': [0, -1.7], 'text-max-angle': 30, 'text-optional': true }) }, paint: halo('#10233d', 2) });
   L({ id: 'n-punt', type: 'circle', source: 'punten', filter: ['!', ['has', 'b']], paint: { 'circle-radius': 9, 'circle-color': ['get', 'k'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 3 } });
   // stops en haltes: het beeld komt uit js/routebeeld.js. De naam zoekt zelf een vrije kant en valt weg als er geen plaats is; de stip nooit
   L({ id: 'n-punt-b', type: 'symbol', source: 'punten', filter: ['has', 'b'], layout: { ...tekst(['get', 'n'], 13, 'Kaart 750', { 'text-optional': true, 'text-justify': 'auto', 'text-max-width': 9, 'text-variable-anchor-offset': ['match', ['get', 'w'], 0, naast(.8), 1, naast(1.25), 2, naast(2.2), 3, naast(3.2), naast(4.2)] }), 'icon-image': ['get', 'b'], 'icon-allow-overlap': true, 'icon-padding': 1, 'symbol-sort-key': ['get', 'r'] }, paint: halo('#1d1d1f', 2) });

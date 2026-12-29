@@ -31,6 +31,7 @@ export function maakOnderweg(x) {
   // is er iets mis met de route (te laat, of iets dicht), dan staat dat in de balk in plaats van wat daarna komt
   const mis_ = () => S.res?.let_?.find(q => q[0] === 'rood')?.[1].replace(/<[^>]*>/g, '');
   function balk() {
+    x.routeStap(map, stap);
     const ramp = mis_(), r = S.res, s = r.stappen[stap], l = r.stappen.slice(stap + 1), a = l.find(q => q.s !== SOORT.LOPEN || q.m > 150), naast = s.s === SOORT.LOPEN && l[0]?.s === SOORT.LIFT, n = naast ? l.slice(1).find(q => q.s !== SOORT.LOPEN || q.m > 150) : a, rest = v ? v.rest : r.sec;
     el.innerHTML = `<button data-do="routeop" aria-label="Route openen">${teken(s)}<span class="m"><b>${esc(kop(s, l[0]))}</b><small${ramp ? ' class="ramp"' : ''}>${ramp ? esc(ramp) : n ? 'Daarna ' + esc(naam(n)) : 'Naar ' + esc(R.naar?.naam || 'je bestemming')}</small></span><span class="r"><b class="cijfer">${duur(rest)}</b>${routeModus() === 'nu' && r.t0 != null ? `<small class="cijfer">${minNaarTijd((nuSec() + rest) / 60)}</small>` : ''}</span></button><button class="stop" data-do="routestop">Stop</button>`;
     el.hidden = false;

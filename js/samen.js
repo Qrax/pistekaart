@@ -12,7 +12,7 @@ import { maakMeldingen } from './meldingen.js';
 import { APP, BASIS } from './config.js';
 import { ml, fc, lijn } from './kaart.js';
 import { GB, LINK, inKader, gebiedVan } from './gebied.js';
-import { tekenStappen, stopMerken, busMerken, LIFTKLEUR } from './routebeeld.js';
+import { zetKeuze, tekenStappen, stopMerken, busMerken, LIFTKLEUR } from './routebeeld.js';
 
 const { G } = groep, LAATST = [GB.laatste_dag].find(d => d >= dag(new Date())) || dag(new Date(Date.now() + 7 * 864e5)), KEUZE = { rustig: 1.4, normaal: 1, vlot: .75 };
 const LIDKLEUR = ['#b45309', '#7c3aed', '#0f766e', '#be185d', '#1d4ed8', '#15803d', '#b91c1c', '#475569'];
@@ -152,8 +152,8 @@ export function maakSamen(x) {
     if (p.stops.length > 1 && !bezig) h += `<div class="acties">${knopA('plandeel', 'deel', 'Deel link')}${p.mijn ? knopA('plannaam', 'potlood', 'Naam') : p.los ? '' : knopA('plankopie', 'plan', 'Kopieer', { lang: 'Kopieer naar mijn plannen' })}${p.mijn ? knopA('planweg', 'weg', 'Wis') : ''}</div>`; else if (p.mijn && !bezig && p.stops.length) h += `<div class="kn"><button class="k stop" data-do="planweg">Wis plan</button></div>`;
     toon(h, { id: 'plan' }); document.querySelectorAll('[data-stop]').forEach(d => d.addEventListener('toggle', () => { if (d.open) { open = +d.dataset.stop; document.querySelectorAll('[data-stop][open]').forEach(e => { if (e !== d) e.open = false; }); } else if (open === +d.dataset.stop) open = -1; }));
     // op de kaart: alle benen plus de pistes die je helemaal rijdt, en de stops met hun nummer
-    if (bezig && live?.u) { stappen = live.u.benen.flatMap(b => b.r ? b.r.stappen : []); } const ritten = st.filter((s, i) => s?.lijn && !(bezig && i < L.i)).flatMap(s => s.lijn.map(c => ({ s: 0, c }))); S.res = stappen.length ? { stappen } : null;
-    map.getSource('keuze').setData(fc([])); tekenStappen(map, D, [...stappen, ...ritten]); document.body.classList.toggle('heeft-route', !!stappen.length);
+    if (bezig && live?.u) { stappen = live.u.benen.flatMap(b => b.r ? b.r.stappen : []); } const ritten = st.filter((s, i) => s?.lijn && !(bezig && i < L.i)).flatMap(s => s.lijn.map(c => ({ s: 0, c, ref: s.piste?.id }))); S.res = stappen.length ? { stappen } : null;
+    zetKeuze(map, []); tekenStappen(map, D, [...stappen, ...ritten]); document.body.classList.toggle('heeft-route', !!stappen.length);
     const zien = p.stops.map((s, i) => ({ s, i, ll: st[i]?.ll?.slice(0, 2), thuis: !!s.thuis, n: s.n, nr: i + 1 /* zoals in de lijst */, ...stopTeken(s, st[i]) })).filter(m => m.ll && !(bezig && m.i < L.i)); merk([...stopMerken(zien), ...busMerken(stappen)]);
     const vk = p.id + p.stops.map(s => s.n).join(); if (vlieg && los_ !== vk && zien.length) { los_ = vk; const c = [...stappen.flatMap(s => s.c), ...zien.map(m => m.ll)]; setTimeout(() => pas(c, 14.5), 30); }
   }
