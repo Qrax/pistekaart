@@ -40,6 +40,11 @@ export function weerVan(weer, dag, uur, nu, ll, vanaf = uur) {
   return { t: weer.t, oud: nu - weer.t > VERS, code: boven.weather_code[i], naam: WC(boven.weather_code[i])[1], wolk: boven.cloud_cover?.[i] ?? null, sneeuwt: boven.snowfall[i] >= .1, boven: Math.round(boven.temperature_2m[i]) || 0, dal: Math.round(dal.temperature_2m[i]) || 0, vlagen: Math.round(boven.wind_gusts_10m[i]),
     top: overdag.length ? Math.round(Math.max(...overdag.map(([, k]) => boven.wind_gusts_10m[k]))) : null, nacht: cm, verloop: verloop(overdag.map(([u, k]) => [u, woord(boven.weather_code[k])])), zon: zonTot(dag, vanaf, ll, u => { const k = op(dag, u); return k < 0 ? null : boven.cloud_cover?.[k]; }) };
 }
+/* is het donker op dat uur? En het teken en de naam erbij: 's nachts geen zon maar een maan */
+export function isNacht(dag, min, [lon, lat]) { const z = zonDag(dag, lat, lon); return min < z.op || min > z.onder; }
+export const weerTeken = (code, nacht) => nacht && code <= 2 ? ['maan', code ? 'Licht bewolkt' : 'Helder'] : WC(code);
+/* wat het knopje op de kaart zegt: het teken en de temperatuur boven. Is er geen bericht, of een van meer dan een dag oud, dan null: liever niets dan een oud getal */
+export function weerKnop(weer, dag, uur, nu, ll) { const w = nu - (weer?.t || 0) > 24 * 3600e3 ? null : weerVan(weer, dag, uur, nu, ll); if (!w) return null; const [ic, naam] = weerTeken(w.code, isNacht(dag, uur * 60 + 30, ll)); return { ic, naam, graad: w.boven }; }
 /* tot hoe laat de zon schijnt: tot de laatste onbewolkte uren van de dag, en nooit langer dan tot zonsondergang. De bergen tellen niet mee, dat zegt het scherm erbij.
    { tot: minuten of null, onder: minuten, soort: 'heel' tot zonsondergang | 'deel' daarna wolken | 'geen' | 'op' de zon is al onder | 'onbekend' geen bewolking in het bericht } */
 export function zonTot(dag, uur, [lon, lat], wolk) {

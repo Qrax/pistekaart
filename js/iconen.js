@@ -51,8 +51,13 @@ const P = {
 P.beker = '<path d="M8 4h8v5.5a4 4 0 0 1-8 0zM8 5.6H4.6c0 3 1.3 4.7 3.6 4.9M16 5.6h3.4c0 3-1.3 4.7-3.6 4.9M12 13.5V17M10 17h4M8.5 20h7"/>';
 P.mic = '<rect x="9" y="2.8" width="6" height="11.4" rx="3"/><path d="M5.4 11.2a6.6 6.6 0 0 0 13.2 0M12 17.8v3.4M8.6 21.2h6.8"/>';
 P.vlieg = '<circle cx="5.7" cy="6.3" r="2.8"/><circle cx="18.3" cy="6.3" r="2.8"/><circle cx="5.7" cy="17.7" r="2.8"/><circle cx="18.3" cy="17.7" r="2.8"/><path d="M7.7 8.3l2.2 2.2M16.3 8.3l-2.2 2.2M7.7 15.7l2.2-2.2M16.3 15.7l-2.2-2.2"/><rect x="9.4" y="9.4" width="5.2" height="5.2" rx="1.6"/>';
-P.rondje = '<path d="M19.2 9.2A8 8 0 0 0 4.6 9M4.8 14.8A8 8 0 0 0 19.4 15M19.6 4.6v4.8h-4.8M4.4 19.4v-4.8h4.8"/>';
+P.rondje = P.stoeltjeslift; // beste rondjes: een lift, want ronde pijlen lijken op verversen
+P.bewaar = '<path d="M7.6 3.8h8.8a1.6 1.6 0 0 1 1.6 1.6v14.8l-6-4.4-6 4.4V5.4a1.6 1.6 0 0 1 1.6-1.6z"/>'; // een bladwijzer; een ster is altijd een cijfer
+P.meer = '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.6"/>';
+P.cadeau = '<path d="M4.8 12v7a1.6 1.6 0 0 0 1.6 1.6h11.2a1.6 1.6 0 0 0 1.6-1.6v-7M3.4 8h17.2v4H3.4zM12 8v12.6M12 8C7.4 8 6.5 3.4 9.2 3.4 11.2 3.4 12 6 12 8zM12 8c4.6 0 5.5-4.6 2.8-4.6C12.8 3.4 12 6 12 8z"/>';
 P.pauze = '<path d="M8.6 5.5v13M15.4 5.5v13"/>';
+P.aa = '<path d="M2.6 18.5L7.8 5.5l5.2 13M4.4 14.2h6.8"/><circle cx="17.6" cy="15.2" r="3.4"/><path d="M21 11.6v7"/>';
+P.meter = '<path d="M5.2 18.4a8.7 8.7 0 1 1 13.6 0M12 13.4l4-4.4M7 13.2h.01M8.4 9.4h.01M12 7.8h.01"/><circle cx="12" cy="13.6" r="1.2"/>';
 P.bel = '<path d="M6.2 16.6c1-1.2 1.4-2.6 1.4-4.6v-1.6a4.4 4.4 0 0 1 8.8 0V12c0 2 .4 3.4 1.4 4.6zM10.2 19.4a2 2 0 0 0 3.6 0M12 6V4.4"/>';
 export const icoon = (n, k = '') => `<svg class="ic ${k}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || P.info}</svg>`;
 

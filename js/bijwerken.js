@@ -13,7 +13,7 @@ export function maakBijwerken({ melding, vraag, spoorAan, bezet }) {
   const herlaad = () => { if (spoorAan()) return melding('Mijn dag loopt. Stop die eerst, of laad de nieuwe versie vanavond.'); if (A) A.laadUpdate(); else location.reload(); };
   const mb = n => `${n} MB`;
 
-  // ---------- wat er te zien is onder Over deze kaart
+  // ---------- wat er te zien is in het blad Meer
   const TEKST = {
     rust: () => ['Zoek naar updates', `Versie ${VERSIE}`], zoekt: () => ['Zoeken', `Versie ${VERSIE}`], niets: () => ['Zoek naar updates', app?.moet ? `Versie ${VERSIE}. Een nieuwere past pas na de app hieronder` : `Dit is de nieuwste, versie ${VERSIE}`],
     bezig: () => [`Nieuwe versie ophalen${st.pct ? ` ${st.pct}%` : ''}`, 'Je kunt gewoon doorgaan'], klaar: () => ['Laad de nieuwe versie', 'Hij staat klaar. Je bent zo weer terug'], vraag: () => ['Haal de nieuwe versie op', `${mb(st.mb)}, en je zit niet op wifi. Tik om toch op te halen`],
@@ -35,7 +35,7 @@ export function maakBijwerken({ melding, vraag, spoorAan, bezet }) {
   function bericht(k, was) {
     if (k === 'installeert') return melding('De app werkt zich bij en sluit zo even. Open hem daarna gewoon weer.', '', null, 20000);
     if (!zelf) return; if (['app', 'bezig'].includes(was)) $('#melding').hidden = true; // de voortgang die er stond
-    if ($('#bijrij')?.getClientRects().length) return; // wie Over deze kaart open heeft ziet het daar al
+    if ($('#bijrij')?.getClientRects().length) return; // wie Meer open heeft ziet het daar al
     if (k === 'app' || k === 'bezig') melding(TEKST[k]()[0], '', null, 0);
     else if (MIS.includes(k) && LOOPT.includes(was)) melding(TEKST[k]()[1] + '.', k === 'fout' || k === 'geennet' ? 'Opnieuw' : '', () => wens === 'app' ? DOE.updateapp() : DOE.update(), 12000);
     else if (k === 'appklaar' && was === 'installeert') melding('De nieuwe app is binnen.', 'Installeer', () => DOE.updateapp(), 15000);

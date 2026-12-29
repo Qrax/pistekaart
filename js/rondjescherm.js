@@ -109,7 +109,7 @@ export function maakRondjes(x) {
     const u = x.Spoor.u, l = u?.delen[+i]; if (!l) return; let e = l; for (let j = +i + 1; j < u.delen.length && u.delen[j].soort !== 'lift'; j++) if (u.delen[j].b != null) e = u.delen[j]; x.zetHalf(); x.tekenDag(x.Spoor.klaar, undefined, { a: l.a, b: e.b }); pas(x.Spoor.p.slice(l.a, e.b + 1).map(q => [q[1], q[2]]), 15.6);
   }
 
-  const knop = () => `<div class="groep"><button class="rij" data-do="rondjes">${vak('rondje')}<span class="m"><b>Beste rondjes</b><small>Meeste tijd op de piste per minuut lift</small></span></button></div>`;
+  const knop = () => `<div class="groep"><button class="rij pijl" data-do="rondjes">${vak('rondje')}<span class="m"><b>Beste rondjes</b><small>Meeste tijd op de piste per minuut lift</small></span></button></div>`;
   const zoekRij = (t, r) => !t || /\b(?:rondjes?|ratio|verhouding|laps?)\b/.test(t) ? r('rondjes', 'rondje', 'Beste rondjes', 'Meeste tijd op de piste per minuut lift') : '';
   return { weg, dag, knop, zoekRij, DOE: {
     rondjes: () => { max = Math.max(1, R.max); return toonRondjes(true); }, rondje: id => toonRondje(id), rondmeer: () => { extra = true; vul(alles); }, rondmax: n => { max = +n; toonRondjes(); }, dagrondje: dagRondje,

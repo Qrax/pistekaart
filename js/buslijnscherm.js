@@ -7,7 +7,7 @@ import { GB } from './gebied.js';
 import { fc, lijn } from './kaart.js';
 import { afstand, SOORT } from './route.js';
 import { uur } from './bus.js';
-import { kanten, kantNaam, vertrek, straks, grens, bijHalte, haltesBij, haltesVan, dichtst, stukken, alleStukken, ongeveer, zoekLijn } from './buslijn.js';
+import { kanten, kantNaam, vertrek, straks, grens, bijHalte, haltesBij, haltesVan, dichtst, stukken, alleStukken, ongeveer, zoekLijn, naarHuis } from './buslijn.js';
 
 const punt = (c, p) => ({ type: 'Feature', properties: p, geometry: { type: 'Point', coordinates: c } }), Zm = (...s) => ['interpolate', ['exponential', 1.5], ['zoom'], ...s];
 export function maakBuslijnen(x) {
@@ -89,10 +89,10 @@ export function maakBuslijnen(x) {
 
   // ---------- een halte: alles wat daar stopt
   let halte_ = null, keuze_ = null;
-  const rij = (y, nu, bij) => { // bij: de halte waar je naar kijkt. Vertrekt hij van de paal ernaast, dan staat die erbij
+  const rij = (y, nu, bij, huis) => { // bij: de halte waar je naar kijkt. Vertrekt hij van de paal ernaast, dan staat die erbij. huis: een regel uit naarHuis, dan staat er waar je in- en uitstapt
     const b = B(), t = y.vast.map(v => uur(v.t)), bl = y.blok[0], loopt = bl && bl.a <= nu, g = grens(y.v), r = y.vast[0] && (!loopt || y.vast[0].t - nu < bl.e) ? y.vast[0].t : null;
     const s = [bl && `${loopt ? '' : `vanaf ${uur(bl.a)} `}elke ${elke(bl.e)}, tot rond ${uur(bl.z)}`, t.length && (r != null && t.length > 1 ? `${bl ? 'en ' : ''}daarna ${en(t.slice(1))}` : bl ? `ook om ${en(t)}` : t.length === 1 ? 'de laatste vandaag' : '')].filter(Boolean).join(' ') || (g ? `vandaag niet meer, de laatste ging ${rond(g.laatste, y.v.vast.at(-1)?.ca)}` : 'rijdt vandaag niet');
-    return `<button class="rij${isFinite(y.eerst) ? '' : ' gehad'}" data-do="buslijn:${y.l}:${y.h}:${y.kant}">${bord(y.l)}<span class="m"><b>Naar ${esc(y.vast[0] && r != null ? y.vast[0].naar : kantNaam(y.k))}</b><small>${esc(b.naam(y.l))}${s ? ', ' + s : ''}</small>${bij && y.halte !== bij ? `<small>Vanaf ${esc(y.halte)}</small>` : ''}</span>${r != null ? `<span class="r"><b class="cijfer">${uur(r)}</b><span class="tijd">${y.vast[0].ca ? 'ongeveer' : r - nu < 3570 ? `over ${Math.max(1, Math.round((r - nu) / 60))} min` : ''}</span></span>` : ''}</button>`;
+    return `<button class="rij${isFinite(y.eerst) ? '' : ' gehad'}" data-do="buslijn:${y.l}:${y.h}:${y.kant}">${bord(y.l)}<span class="m"><b>${huis ? `Vanaf ${esc(y.halte)}` : `Naar ${esc(y.vast[0] && r != null ? y.vast[0].naar : kantNaam(y.k))}`}</b><small>${esc(b.naam(y.l))}${s ? ', ' + s : ''}</small>${bij && y.halte !== bij ? `<small>Vanaf ${esc(y.halte)}</small>` : huis ? `<small>Eruit bij ${esc(y.uit)}</small>` : ''}</span>${r != null ? `<span class="r"><b class="cijfer">${uur(r)}</b><span class="tijd">${y.vast[0].ca ? 'ongeveer' : r - nu < 3570 ? `over ${Math.max(1, Math.round((r - nu) / 60))} min` : ''}</span></span>` : ''}</button>`;
   };
   function lijst(hs, bij) { const nu = nuSec(), l = bijHalte(B(), hs, vandaag(), nu), a = l.filter(y => isFinite(y.eerst)), z = l.filter(y => !isFinite(y.eerst)); return { a, z, html: (a.length ? `<div class="groep">${a.map(y => rij(y, nu, bij)).join('')}</div>` : l.length ? tip('Vandaag gaat hier geen bus meer.', 'rood', 'bus') : '') + (z.length ? `<div class="groep"><details><summary class="rij"><span class="m"><b>${a.length ? 'Vandaag niet meer' : 'Lijnen die hier stoppen'}</b><small>${[...new Set(z.map(y => B().naam(y.l)))].map(esc).join(', ')}</small></span></summary>${z.map(y => rij(y, nu, bij)).join('')}</details></div>` : '') }; }
   const voet = () => '<p class="bij na">Dit is de dienstregeling, niet waar de bus nu rijdt.</p>';
@@ -106,11 +106,17 @@ export function maakBuslijnen(x) {
   // voor het blad van een halte uit OpenStreetMap
   function blok(ll) { if (!B()) return S.busWacht ? tip('De bustijden komen eraan.', 'kalm', 'klok') : ''; const hs = haltesBij(B(), ll); return hs.length ? `<h3 class="kopje">Bussen hier</h3>${lijst(hs, naamVan(hs[0])).html}${voet()}` : tip('Van deze halte kent de kaart geen tijden. Kijk op het bord.', 'kalm', 'bus'); }
 
+  // ---------- de bus naar huis, bovenaan alle lijnen. Weten we niet waar je bent, dan vanaf het begin van de lijn
+  function huisBlok() {
+    const t = S.thuis; if (!t) return `<div class="groep"><button class="rij pijl" data-do="huis"><span class="bord vk" style="--k:#5e5ce6">${x.icoon('huis')}</span><span class="m"><b>Waar slaap je?</b><small>Dan staat hier de bus naar huis. Het blijft op je telefoon</small></span></button></div>`;
+    const hier = S.gps && S.binnen && afstand(S.gps.ll, t.ll) > 700 ? S.gps.ll : null, nu = nuSec(), l = naarHuis(B(), t.ll, hier, vandaag(), nu), a = l.filter(y => isFinite(y.eerst));
+    return `<h3 class="kopje">Naar huis</h3>${a.length ? '' : `<p class="bij">${l.length ? 'Vandaag gaat er geen bus meer naar je huis.' : 'Hier gaat geen bus rechtstreeks naar je huis.'}</p>`}<div class="groep">${a.map(y => rij(y, nu, null, true)).join('')}<button class="rij pijl" data-do="huis"><span class="bord vk" style="--k:#5e5ce6">${x.icoon('huis')}</span><span class="m"><b>De hele weg naar huis</b><small>Met pistes, liften en bus</small></span></button></div>`;
+  }
   // ---------- alle lijnen, of een paar om uit te kiezen
   function toonLijnen(l = null, bij = null) {
     if (!kan(() => toonLijnen(l, bij))) return; if (x.bladOp() !== 'buslijnen') onthoud(); keuze_ = l && [l, bij]; const b = B(), hier = bij || S.gps && S.binnen ? S.gps.ll : S.thuis?.ll || map.getCenter().toArray(), per = new Map(); (l || b.lijnen.map((_, i) => i)).forEach(i => { const n = b.lijnen[i].net; if (!per.has(n)) per.set(n, []); per.get(n).push({ i, d: dichtst(b, i, hier)?.d ?? 1e9 }); });
     const rijL = ({ i }) => { const K = kanten(b, i), nu = nuSec(), rijdt = K.some(k => k.p.some(pi => { const d = b.dienst(vandaag())[pi]; return d.r.some(t => t + b.p[pi].t.at(-1) * 60 > nu) || d.i.some(q => q[1] + b.p[pi].t.at(-1) * 60 > nu); })); return `<button class="rij pijl${rijdt ? '' : ' gehad'}" data-do="buslijn:${i}${bij ? ':' + (dichtst(b, i, bij)?.h ?? '') : ''}">${bord(i)}<span class="m"><b>${esc(b.naam(i))}</b><small>${K.slice(0, 2).map(k => esc(kantNaam(k))).join(' – ')}${rijdt ? '' : '. Vandaag niet meer'}</small></span></button>`; };
-    toon(`<h2>${l ? 'Welke bus?' : 'Buslijnen'}</h2>${l ? '<p class="bij">Deze lijnen rijden allemaal over deze weg.</p>' : `<div class="groep">${schakel('buslaag', F.bus, 'Toon op de kaart', { uitleg: 'Tik daarna op een lijn of halte voor de tijden' })}</div>`}
+    toon(`<h2>${l ? 'Welke bus?' : 'Buslijnen'}</h2>${l ? '<p class="bij">Deze lijnen rijden allemaal over deze weg.</p>' : `${huisBlok()}<div class="groep">${schakel('buslaag', F.bus, 'Toon op de kaart', { uitleg: 'Tik daarna op een lijn of halte voor de tijden' })}</div>`}
       ${[...per].map(([n, q]) => ({ n, q, d: Math.min(...q.map(y => y.d)) })).sort((a, c) => a.d - c.d).map(({ n, q }) => `<h3 class="kopje">${esc(n)}</h3><div class="groep">${q.map(rijL).join('')}</div>`).join('')}<p class="bij na">De dichtstbijzijnde staan bovenaan. Bronnen: ${b.bronnen.map(q => esc(q.naam)).join(', ')}.</p>`, { id: 'buslijnen', vol: !l });
   }
 

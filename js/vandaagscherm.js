@@ -37,9 +37,9 @@ export function maakVandaag(x) {
       l.push(cijfer('Wind', `${n.morgen ? w.top ?? w.vlagen : w.vlagen} km/u`, !n.morgen && w.top >= HARD && w.top > w.vlagen + 9 ? `later ${w.top}` : 'vlagen'));
     } l.push(cijfer('Zon', ...zonWoord(zon)));
     const t = w && new Date(w.t), lk = { hoogte, deel: (min - z.op) / (z.onder - z.op), wolk: w?.wolk, naam: w?.naam }, { licht, dek } = luchtSoort(lk), los = w && w.verloop && !norm(w.verloop.zin).includes(norm(w.naam)) ? w.naam.toLowerCase() + ' ' : '';
-    return `<div class="vd-lucht lu-k ${licht} ${dek}"><div class="vd-b">${lucht(lk)}<h2>${n.morgen ? 'Morgen' : 'Vandaag'}</h2><span>${groot(datum(new Date(n.dag + 'T12:00')))}</span>
+    return `<div class="vd-lucht lu-k ${licht} ${dek}"><button class="vd-knop" data-do="vd:weer" aria-label="Meer over het weer"></button><div class="vd-b">${lucht(lk)}<h2>${n.morgen ? 'Morgen' : 'Vandaag'}</h2><span>${groot(datum(new Date(n.dag + 'T12:00')))}</span>
       ${w ? `<b class="vd-g cijfer">${graad(w.boven)}</b><strong>${(w.verloop?.zin || w.naam).replace(/’s /g, '’s\u00a0')}</strong><span>${n.morgen ? 'Om 12 uur' : 'Nu'} ${los}op ${hoog} m, dorp\u00a0${graad(w.dal)}</span>` : `<strong class="vd-geen">${S.weer ? 'Het weerbericht is te oud' : 'Geen weerbericht'}</strong><span>Daar is internet voor nodig.</span>`}</div>
-      <div class="vd-v"><div class="vd-c">${l.join('')}</div>${w ? `<small>Weerbericht van ${dag(t) === n.v ? klok(t) : datum(t)}${w.oud ? ', dus verouderd' : ''}</small>` : ''}</div></div>`;
+      <div class="vd-v"><div class="vd-c">${l.join('')}</div><div class="vd-m" aria-hidden="true"><small>${w ? `Weerbericht van ${dag(t) === n.v ? klok(t) : datum(t)}${w.oud ? ', dus verouderd' : ''}` : ''}</small><b>Meer weer</b></div></div></div>`;
   }
 
   // ---------- wat er open is
@@ -141,7 +141,7 @@ export function maakVandaag(x) {
     const v = vandaag(), k = magOpen({ aan: haal('vdauto', true), sec: nuSec(), dag: v, laatst: haal('vdgezien', null), eerste, link, tour: x.tour(), loopt: x.loopt() || !!haal('dagsom', {})[v], bezet: ['#melding', '#vraag', '#valalarm', '#noodbalk'].some(zie), bezig: geraakt || !over && !!bladOp() || zie('#zoeker') });
     if (geraakt && k === 'nee' && !link && !eerste && nuSec() >= VAN) bewaar('vdgezien', v); if (k === 'ja') toonVandaag(); else if (k === 'wacht' && Date.now() < tot) setTimeout(() => { if (!document.hidden) vanzelf({ link, eerste, over }, tot); }, 700);
   }
-  for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => { geraakt = true; if ($('#vdkop')?.getBoundingClientRect().bottom > 0) luchtGaat(true); }, true);
+  for (const t of ['pointerdown', 'keydown']) addEventListener(t, e => { if (!e.target.closest?.('#vraag, #tour')) geraakt = true; /* een antwoord op een vraag is nog niet zelf iets doen op de kaart */ if ($('#vdkop')?.getBoundingClientRect().bottom > 0) luchtGaat(true); }, true);
   document.addEventListener('visibilitychange', () => { if (document.hidden) { weg = Date.now(); return; } if (!weg || Date.now() - weg < 600e3) return vers(); geraakt = false; vanzelf({ link: Date.now() - linkT < 10000, over: Date.now() - weg > STIL }); }); // de app stond nog open van gisteren. Opent een link hem weer (Android), dan is die net al geopend en gaat die voor
 
   // ---------- hardop

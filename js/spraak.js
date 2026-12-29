@@ -109,6 +109,8 @@ const NIETHIER = /^(?:(?:de|het|een) )?(?:zwembad|bioscoop|sauna|spa|casino|poli
 // waar is het dicht: "waar is het mistig", "hoe is het zicht", "zitten we in de wolken"
 const MISTVRAAG = /(?:^| )(?:mist|mistig|nevel|zicht|(?:in|boven|onder|waar zijn) de wolken)(?: |$)/;
 export const zonVraag = t => !/(?:^| )(?:zon|zonnetje|zonnig|zonnen|schaduw|zonsondergang|sunset|sunny|sun)(?: |$)/.test(t) || /(?:^| )(?:pistes?|afdaling|route|run|slope)(?: |$)/.test(t) ? null : /(?:^| )(?:terras\S*|eten|lunch\S*|restaurants?|drinken|koffie|bier\S*|zitten|hut|bar|cafe|café)(?: |$)/.test(t) ? { doe: 'eetzon' } : { doe: 'zon', onder: /(?:onder|sondergang|sunset)(?: |$)/.test(t), morgen: /(?:^| )morgen(?: |$)/.test(t) };
+// het blad Weer: "wat voor weer wordt het", "hoeveel sneeuw ligt er". Webcams vindt js/functies.js, die schuift er meteen naartoe
+export const weerVraag = t => /(?:^| )(?:weer|weerbericht|sneeuwt|sneeuwen|sneeuwhoogte|temperatuur|hoe koud)(?: |$)/.test(t) || /hoeveel sneeuw/.test(t) || /^(?:(?:de|laat de|toon de) )?sneeuw(?: zien)?$/.test(t);
 // hoe wordt de dag: "goedemorgen", "wat gaan we doen", "hoe wordt het morgen". Alleen als dat de hele vraag is, dus "plan een dag voor morgen" en "waar is morgen zon" blijven wat ze waren
 const DAN = '(?: (?:vandaag|morgen|de hele dag|dan|nou|eigenlijk|allemaal))*', DAGVRAAG = new RegExp(`^(?:vandaag|morgen|hoe (?:wordt|word|is|gaat) (?:de dag|vandaag|morgen)${DAN}(?: worden)?|hoe (?:wordt|word) het${DAN}|hoe is het (?:vandaag|morgen)|hoe ziet (?:de dag|onze dag|mijn dag|vandaag|morgen)${DAN} er ?uit${DAN}|wat (?:gaan|zullen|kunnen|doen|moeten) (?:we|wij)${DAN}(?: doen)?${DAN}|wat is (?:het|ons|mijn) plan(?: voor)?${DAN}|wat staat er${DAN} op het programma${DAN})$`);
 export function vandaagVraag(t) {
@@ -132,7 +134,7 @@ export function begrijp(tekst, kaal = 'route') {
   // een soort piste, zoals "een lange blauwe zonder hobbels"; staat er een naam in, dan is het geen wens
   const wens = isWens(w_) && !(w_.rest.length && /^(?:is|zijn) (?!er ).+ (?:open|dicht|gesloten)$/.test(t)); if (wens && w_.raak > 1) return { doe: 'wens' };
   if (!wens && NIETNAAR.test(t)) { const m = /(?:^| )maar (?:(?:wel|liever|dan|toch|gewoon) )*(.+)$/.exec(t); return m ? begrijp(m[1], kaal) : { doe: 'niets', nee: true }; }
-  if (/(?:^| )(?:weer|weerbericht|sneeuwt|sneeuwen|temperatuur|hoe koud)(?: |$)/.test(t) || /hoeveel sneeuw/.test(t)) return { doe: 'weer' };
+  if (weerVraag(t)) return { doe: 'weer' };
   if (wens) return { doe: 'wens' };
   if (/hoe laat.*(?:naar huis|terug|vertrekken|weg)$|(?:^| )(?:naar|terug naar) (?:huis|thuis)$/.test(kort(t)) || THUIS.test(kort(t)) || /^(?:breng|help) (?:me|mij|ons) (?:thuis|terug)$/.test(t)) return { doe: 'huis' };
   // een soort plek: "dichtstbijzijnde wc", "ik heb honger"; alleen als er verder geen naam in de zin staat
@@ -228,7 +230,7 @@ export function maakSpraak(x) {
       if (r.zeker) return doe(`gekozen:${r.zeker.t}:${r.zeker.id}`); $('#zoekveld').value = r.tekst; const l = r.keuze || [];
       $('#zoeklijst').innerHTML = l.length ? `<p class="kopje">Bedoel je</p><div class="praatkeuze">${l.map(q => knop(q, `gekozen:${q.t}:${q.id}`)).join('')}</div>` : `<div class="leegte">${icoon('mic')}<b>Niet gevonden</b>Ik hoorde "${esc(r.tekst)}". Probeer het nog eens of typ een deel van de naam.</div>`; return;
     }
-    if (zoekt) doe('zoekdicht'); voer(r);
+    if (zoekt) doe('zoekdicht'); const f = x.functie?.(gehoord, r); if (f) { S.kies = null; f.doe(); return zeg(f.zin); } voer(r); // "webcams", "letters groter": js/functies.js
   }
   const knop = (q, d) => `<button data-do="${d}">${x.teken(q)}<span class="m"><b>${esc(q.n)}</b><small>${esc(q.s)}</small></span></button>`;
   const voet = `<div class="kn twee"><button class="k hoofd" data-do="praat">${icoon('mic')}Opnieuw</button><button class="k" data-do="zoek">Typ het</button></div>`;
@@ -243,7 +245,7 @@ export function maakSpraak(x) {
       case 'niets': if (r.nee) { melding('Goed, geen route.'); zeg('Goed, geen route.'); } return; case 'tijd': return zeg(`Het is ${klok(new Date())}.`), melding(`Het is ${klok(new Date())}.`);
       case 'nood': doe('stip'); zeg('Bel 112. Je plek en de nummers staan in beeld.'); return noodBeeld();
       case 'hier': if (!S.gps) { doe('stip'); return zeg('Ik zoek je plek.'); } doe('mijnplek'); return setTimeout(() => zeg(`Je bent ${($('#inhoud .kop p')?.textContent || 'hier').replace(/^./, c => c.toLowerCase())}.`), 400);
-      case 'watopen': doe('os:stand'); return zeg(watOpen()); case 'weer': doe('os:sneeuw'); return zeg('Hier zie je de sneeuw en het weer.');
+      case 'watopen': doe('os:stand'); return zeg(watOpen()); case 'weer': doe('weer'); return zeg('Hier zie je het weer, de webcams en de sneeuw.');
       case 'huis': if (!S.thuis) { doe('huis'); return zeg('Zeg eerst een keer waar je slaapt.'); } if (r.eis || r.vanaf) return naar({ ...S.thuis, naam: 'Thuis' }, 'huis', r); doe('huis'); return zegRoute('huis');
       case 'zon': doe('zonop'); if (r.morgen) doe('zondag:1'); return zeg(x.zon().zin(r.morgen));
       case 'mist': doe('mistop'); if (r.morgen) doe('mistdag'); return zeg(x.mist().zin(r.morgen));

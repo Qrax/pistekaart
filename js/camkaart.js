@@ -1,4 +1,4 @@
-// De webcams van het skigebied: op de kaart, in de lijst bij Sneeuw en weer, en bij de piste, lift of route waar ze staan.
+// De webcams van het skigebied: op de kaart, in de lijst bij Weer, en bij de piste, lift of route waar ze staan.
 // Het beeld zelf openen we op de site van de webcam. Skaping wil dat je het eerst vraagt als je zijn beelden op je eigen site zet, dus dat doen we bij geen enkele.
 import { esc, meters, dag, nuSec, bewaar, haal, getal } from './hulp.js';
 import { GB } from './gebied.js';
@@ -8,7 +8,7 @@ import { leesDrukte, stand, kort, uur, rond, bij, NIVEAU } from './drukte.js';
 
 const KLEUR = ['var(--open)', 'var(--label2)', 'var(--let)'], VERS = 5 * 60e3, NAAST = [21, -21], uitHost = u => new URL(u).hostname.replace(/^(?:www|app|m)\./, '');
 export function maakCams(x) {
-  const { S, F, map, toon, toonFilter, toonPiste, toonLift, toonSneeuw, toonRoute, schakel, icoon, tip, bladOp } = x, C = GB.cams || [], van = id => C.find(c => c.id === id);
+  const { S, F, map, toon, toonFilter, toonPiste, toonLift, weer, toonRoute, schakel, icoon, tip, bladOp } = x, C = GB.cams || [], van = id => C.find(c => c.id === id);
   let D = C.some(c => c.tel) ? leesDrukte(haal('drukte', null)) : null, gehaald = 0, bezig = null, open_ = null;
   const nu = c => D?.[c.id] ? stand(D[c.id], dag(new Date()), Math.floor(nuSec() / 60)) : null, aan = () => F.cams !== false;
 
@@ -33,7 +33,7 @@ export function maakCams(x) {
   function terug() {
     const v = bladOp(), t = S.terug; if (v === 'cam' || t && !t.id) return;
     const id = +(/^[pl](\d+)$/.exec(v || '')?.[1] ?? -1); S.terug = v === 'plan' ? { naam: 'Je plan', blijf: true, lijn: S.res, doe: () => x.samen().toonPlan(false) } : v === 'route' && !S.onder ? { naam: 'Route', blijf: true, route: true, doe: () => toonRoute(false, false) }
-      : id >= 0 ? { naam: esc(document.querySelector('#inhoud h2')?.textContent || 'Terug'), doe: () => (v[0] === 'p' ? toonPiste : toonLift)(id) } : v === 'sneeuw' ? { naam: 'Sneeuw en weer', doe: toonSneeuw } : v === 'filter' ? { naam: 'Kaartlagen', doe: toonFilter } : null;
+      : id >= 0 ? { naam: esc(document.querySelector('#inhoud h2')?.textContent || 'Terug'), doe: () => (v[0] === 'p' ? toonPiste : toonLift)(id) } : v === 'weer' ? weer().terug() : v === 'filter' ? { naam: 'Kaartlagen', doe: toonFilter } : null;
   }
   function open(id, stil) { // stil: je tikte hem op de kaart aan
     const c = van(id); if (!c) return; terug(); if (!S.terug) x.klein(); x.tabAan('kaart'); open_ = id; if (!S.terug?.lijn && !S.terug?.route) x.merk([]); const afst = S.gps && S.binnen && c.ll ? bij([c], [[S.gps.ll]], 1e6)[0]?.d : null;
@@ -52,7 +52,7 @@ export function maakCams(x) {
   // bij een piste of lift: hoogstens twee, en alleen als je er wat aan hebt
   function vlakbij(lijnen, max = 700) { const l = bij(C, lijnen, max).slice(0, 2); if (!l.length) return ''; if (l.some(q => q.c.tel)) haalDrukte(); return `<div class="groep">${l.map(q => rijtje(q.c, q.d)).join('')}</div>`; }
   function route(r) { const l = r?.stappen ? bij(C, r.stappen.filter(s => s.c?.length > 1 && !s.bus).map(s => s.c), 350).map(q => q.c) : []; if (!l.length) return ''; if (l.some(c => c.tel)) haalDrukte(); return `<div class="groep"><details><summary class="rij"><span class="bord vk" style="--k:#33425c">${icoon('camera')}</span><span class="m"><b>${l.length === 1 ? 'Een webcam' : l.length + ' webcams'} op je route</b><small>${l.map(c => esc(c.n)).slice(0, 3).join(', ')}${l.length > 3 ? ' en meer' : ''}</small></span></summary>${l.map(c => rijtje(c)).join('')}</details></div>`; }
-  // in Sneeuw en weer: eerst hoe druk het is, dan alle camera's per dorp
+  // in Weer: eerst hoe druk het is, dan alle camera's per dorp
   function sneeuwIn() {
     const t = C.filter(c => c.tel).map(c => ({ c, s: nu(c) })).filter(q => q.s?.vers), per = new Map(); for (const c of C) { if (!per.has(c.st)) per.set(c.st, []); per.get(c.st).push(c); }
     return `${t.length ? `<h3 class="kopje">Hoe druk is het</h3><p class="bij">Geteld op de webcams, met de tijd van de foto.</p><div class="groep">${t.sort((a, b) => (b.s.niveau ?? -1) - (a.s.niveau ?? -1)).map(({ c }) => rijtje(c)).join('')}</div>` : ''}<h3 class="kopje">Webcams</h3><p class="bij">Alleen met internet.</p><div class="groep">${[...per].map(([st, l]) => `<details><summary class="rij"><span class="m"><b>${esc(st)}</b><small>${l.map(c => esc(c.n)).join(', ')}</small></span></summary>${l.map(c => rijtje(c, null, true)).join('')}</details>`).join('')}</div>`;
@@ -75,6 +75,6 @@ export function maakCams(x) {
     const f = map.queryRenderedFeatures([[pt.x - 12, pt.y - 12], [pt.x + 12, pt.y + 12]], { layers: ['n-cam'] }).map(f => ({ id: f.properties.id, d: ver(f.geometry.coordinates, NAAST) })).sort((a, b) => a.d - b.d)[0];
     return f && (q?.geometry?.type !== 'Point' || f.d < ver(q.geometry.coordinates)) ? { doe: () => open(f.id, true) } : null;
   }
-  addEventListener('online', () => { gehaald = 0; if (bladOp() === 'cam' || bladOp() === 'sneeuw') haalDrukte(); }); setInterval(() => { if (!document.hidden && (bladOp() === 'cam' || bladOp() === 'sneeuw')) { haalDrukte(); vers(); } }, 60e3);
+  addEventListener('online', () => { gehaald = 0; if (['cam', 'weer'].includes(bladOp())) haalDrukte(); }); setInterval(() => { if (!document.hidden && ['cam', 'weer'].includes(bladOp())) { haalDrukte(); vers(); } }, 60e3);
   return { laag, raak, vlakbij, route, sneeuw, zicht, nu: id => nu(van(id)), open: () => open_, laagRij: () => C.length ? schakel('camlaag', aan(), 'Webcams', { uitleg: 'Tik op een camera voor het beeld van nu' }) : '', DOE: { cam: open, camlaag: () => { F.cams = !aan(); bewaar('filter', F); laag(); toonFilter(); } } };
 }

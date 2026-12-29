@@ -2,12 +2,13 @@
 import { APP } from './config.js';
 import { dag, haal, bewaar } from './hulp.js';
 import { harry, POOT, RONDE, ONDERWERPEN, KOPJES, kiesTip } from './harry.js';
+import { maakNieuws } from './nieuws.js';
 import { naarLink } from './plan.js';
 import { G } from './groep.js';
 import { hoe } from './meldingen.js';
 import { themaKeuze, kiesThema } from './thema.js';
 import { GB, GEBIEDEN } from './gebied.js';
-export const NIEUW = 23; // hoger zetten als er weer iets te laten zien is
+export const NIEUW = 24; // elke update met iets nieuws: een hoger, en hieronder een blokje uit(nummer, [...]) erbij
 
 export function maakNieuw(x) {
   const { $, D, S, F, toon, vak, icoon, doe, wacht } = x, el = $('#tour'); let i = -1, terug = null;
@@ -24,19 +25,26 @@ export function maakNieuw(x) {
   // in de demo kies je eerst een naam; daarna komt het blad waar het om ging vanzelf
   const samen = async wat => { if (G.sleutel || !window.DEMO_CODE) return doe(wat); const n = i, na = () => { if (!G.sleutel) return; $('#tnaam')?.remove(); G.naar.splice(G.naar.indexOf(na), 1); if (i === n) setTimeout(() => i === n && doe(wat), 400); }; G.naar.push(na); await x.link('#groep=' + window.DEMO_CODE); };
   const linga = async s => { doe('open:p:' + piste().id); await wacht(500); document.querySelector(s)?.scrollIntoView({ block: 'center' }); };
-  const ALLES = [
+  // elk onderdeel weet in welke update het kwam. De laatste update staat voorop en daarbinnen het belangrijkste eerst: in die volgorde laat Harry het zien
+  const uit = (v, l) => l.map(q => Object.assign(q, { v }));
+  const ALLES = [...uit(24, [
+    ['zonwolk', '#1f7fd1', 'Al het weer bij elkaar', 'Op de kaart staat hoe koud het is. Tik erop voor het weer per uur en per dag, de zon, de mist, de sneeuw en de webcams.', '.weer, .wr-k', () => doe('weer'), () => x.kan('weer')],
+    ['meer', '#0071e3', 'Meer bij de drie puntjes', 'Licht of donker, grotere letters, updates en hulp van Harry staan nu bij elkaar.', '#inhoud [data-do^="thema:"]', () => doe('meer'), () => x.kan('meer')],
+    ['zoek', '#1a8f4c', 'Zoek wat je nodig hebt', 'Typ bijvoorbeeld wc, naar huis, bustijden of webcams in de zoekbalk en tik erop. Zeggen tegen de microfoon werkt ook.', '#zoekknop', () => { doe('dicht'); x.overzicht(); }],
+  ]), ...uit(23, [
     ['uitzicht', '#0a84ff', 'Kijk waar je heen moet', 'Hou je telefoon omhoog: een pijl en een lijn over de berg wijzen je naar de piste. Wijst hij ernaast, sleep het beeld dan goed. Sta stil als je kijkt.', '[data-do^="kijk:"]', () => linga('[data-do^="kijk:"]'), () => S.binnen !== false],
     ['ster', '#e0a100', 'Geef pistes sterren', 'Was het een slechte piste, geef hem dan 1 ster of sla hem over. De route gaat er dan omheen. Je beste en slechtste staan onder Open.', '[data-do^="sterzet:"]', () => linga('[data-do^="sterzet:"]')],
-    ['lift', '#1a8f4c', 'Beste rondjes', 'Welke lift geeft de meeste piste voor je tijd in de lift en de rij? De beste staat bovenaan. Tik erop om hem op de kaart te zien.', '[data-do^="rondje:"]', () => doe('rondjes')],
-    ...(GB.cams ? [['camera', '#0a84ff', 'Webcams op de kaart', 'Tik op een camera en kijk zelf hoe het er boven bij ligt. Bij een paar staat hoeveel mensen er in beeld waren, met de tijd erbij.', '[data-do^="cam:"]', () => doe('os:sneeuw')]] : []),
+    ['rondje', '#1a8f4c', 'Beste rondjes', 'Welke lift geeft de meeste piste voor je tijd in de lift en de rij? De beste staat bovenaan. Tik erop om hem op de kaart te zien.', '[data-do^="rondje:"]', () => doe('rondjes')],
+    ...(GB.cams ? [['camera', '#0a84ff', 'Webcams op de kaart', 'Tik op een camera en kijk zelf hoe het er boven bij ligt. Bij een paar staat hoeveel mensen er in beeld waren, met de tijd erbij.', '[data-do^="cam:"]', () => doe('weer')]] : []),
+  ]), ...uit(22, [ // en alles van daarvoor
     ...(GB.id === 'portes-du-soleil' ? [['route', '#1a8f4c', 'Je route valt op', 'De rest van de kaart wordt rustig. Bus, lift, piste en lopen hebben elk een eigen lijn, en bij elke nieuwe stap krijg je een berichtje.', '.totaal', () => { terug = doe('busvoorbeeld'); }],
     ['klok', '#007c89', 'Alle bustijden', 'Tik op een buslijn of halte en zie hoe laat de bus gaat, vandaag of morgen. Werkt ook zonder internet.', '[data-do^="buslijn:"]', () => doe('buslijnen')]] : []),
     ['camera', '#c2410c', 'Foto\'s op de piste', 'Kies foto\'s of filmpjes van je telefoon, GoPro of 360-camera. Je ziet op welke piste je ze maakte.', '[data-do=fotokies]', () => doe('fotos')],
     ['zonwolk', '#1f7fd1', 'Vandaag', 'Hoe wordt de dag: het weer, wat er open is, je bus, je plan en hoe laat je terug moet. Tik linksboven op Vandaag. ’s Ochtends gaat hij een keer vanzelf open, en na 17:00 gaat hij over morgen.', '.vd-c', () => doe('vandaag')],
     ['vink', '#e0a100', 'Jouw pistes', 'Verzamel ze allemaal. Je ziet per station hoeveel je er al reed en welke je nog mist, haalt prestaties en vergelijkt met je groep. Met Rijd wat je nog niet had krijg je er een dag voor.', '.jw-top', () => doe('jacht')],
     ['lagen', '#e0a100', 'Jouw pistes op de kaart', 'Wat je reed licht op en de rest wordt rustig. Komt er een bij, dan zie je hem verschijnen. Aan en uit zit onder dit knopje.', '#knoppen [data-do=filter]', async () => { const was = !!F.jacht; terug = () => { if (!was && F.jacht) doe('jwlaagt'); }; if (!was) doe('jwlaagt'); doe('dicht'); x.overzicht(); }],
-    ['zon', '#f08c00', 'Zon', 'Sleep over de dag en zie de schaduw van de bergen over de kaart schuiven. Bij elk restaurant staat tot hoe laat het terras zon heeft, en bij Eten kies je Nu in de zon.', '#kzon', async () => { terug = () => doe('zonuit'); doe('zonop'); x.overzicht(); await wacht(400); if (!matchMedia('(prefers-reduced-motion: reduce)').matches) doe('zonspeel'); }],
-    ['mist', '#6b7688', 'Zicht en mist', 'Grijs op de kaart is waar je waarschijnlijk in de wolken zit. Sleep over de uren, tik op Per gebied voor de zin per plek, en kijk op de webcam of het klopt. Het is een verwachting.', '.mvl', async () => { terug = () => doe('mistuit'); doe('mistop'); x.overzicht(); }],
+    ['zon', '#f08c00', 'Zon', 'Sleep over de dag en zie de schaduw van de bergen over de kaart schuiven. Bij elk restaurant staat tot hoe laat het terras zon heeft, en bij Eten kies je Nu in de zon. Je vindt het bij Weer.', '#zonpaneel .zb', async () => { terug = () => doe('zonuit'); doe('zonop'); x.overzicht(); await wacht(400); if (!matchMedia('(prefers-reduced-motion: reduce)').matches) doe('zonspeel'); }],
+    ['mist', '#6b7688', 'Zicht en mist', 'Grijs op de kaart is waar je waarschijnlijk in de wolken zit. Sleep over de uren, tik op Per gebied voor de zin per plek, en kijk op de webcam of het klopt. Het is een verwachting. Je vindt het bij Weer.', '.mvl', async () => { terug = () => doe('mistuit'); doe('mistop'); x.overzicht(); }],
     ['kaart', '#5e5ce6', 'Je reis', 'Je hele vakantie als verhaal, dag voor dag, met je foto\'s en een eigen zin erbij. Zet alle dagen samen op de kaart, of deel er een plaatje of filmpje van.', '.reistop', () => doe('reis'), heeftDag],
     ['piste', '#1a8f4c', 'Plan mijn dag', 'Zeg wat je leuk vindt, rustig of juist vol. Je krijgt een hele dag: pistes die passen, eten aan de piste en op tijd terug. Bevalt hij niet, tik dan op Andere dag.', '[data-do=skmaak]', () => doe('skidag')],
     ...(GB.id === 'portes-du-soleil' ? [['bus', '#0a84ff', 'Welke bus', 'Van je huis naar de lift en terug: welke bus, bij welke halte en hoe laat. Zeg een keer waar je huis is en tik op Naar huis. Dan telt de laatste bus ook mee.', '[data-do^="stap:"]', () => { terug = doe('busvoorbeeld'); }]] : []),
@@ -52,7 +60,7 @@ export function maakNieuw(x) {
     ['sneeuw', '#2f8fd8', 'Hoe ligt de piste erbij', 'Open een piste: je ziet wat voor piste het is en een schatting van de sneeuw. Zeg zelf Goed, Hobbelig of IJzig, dan ziet de groep dat.', '.sn-k', async () => { doe('open:p:' + Math.max(0, D.pd.pistes.findIndex(p => p.naam === 'Le Linga'))); await wacht(500); document.querySelector('.sn-k')?.scrollIntoView({ block: 'center' }); }],
     ['camera', '#e0457b', 'Foto en filmpje van je dag', 'Alle paden die je reed op de kaart, met je cijfers en een eigen foto. Als plaatje of als filmpje van 15 seconden om te delen.', '.ddbeeld', async () => { await dagje(); await wacht(600); if (S.speelMag?.()) doe('dagdeel'); }, heeftDag],
     ['mic', '#0a84ff', 'Zeg waar je heen wilt', 'Tik op de grote microfoon en zeg bijvoorbeeld: breng me naar Linga, waar is de dichtstbijzijnde wc, of naar huis.', '#kpraat', () => { doe('dicht'); x.overzicht(); }, () => !!$('#kpraat')],
-    ['maan', '#30415f', 'Donkere kaart', 'De hele app en de kaart in het donker. Kies zelf, of laat hem meegaan met je telefoon. Zit onder dit knopje.', '#knoppen [data-do=filter]', () => { const was = themaKeuze(); terug = () => kiesThema(was); doe('dicht'); kiesThema('donker'); x.overzicht(); }],
+    ['maan', '#30415f', 'Donkere kaart', 'De hele app en de kaart in het donker. Kies zelf, of laat hem meegaan met je telefoon. Zit onder dit knopje.', '#kmeer', () => { const was = themaKeuze(); terug = () => kiesThema(was); doe('dicht'); kiesThema('donker'); x.overzicht(); }],
     ['plan', '#0071e3', 'Dagplan', 'Kies je stops voor morgen. Je ziet welke bus, lift en piste je neemt, hoe laat je waar bent en of je de laatste lift haalt. Tik op een stop om hem te wijzigen.', '[data-do="tab:route"]', () => x.link(voorbeeld())],
     ['deel', '#ac39c9', 'Eigen groep maken', 'Iedereen kan nu een groep maken. Je krijgt een link en een QR-code om rond te sturen.', '#groepknop', () => doe('groepnieuw')],
     ['dag', '#2a9d4a', 'Mijn dag', 'Heeft nu een eigen tab. Met een grafiek van je dag en hoeveel tijd je op de piste, in de lift en in pauze was.', '#tabdag', dagje],
@@ -60,12 +68,11 @@ export function maakNieuw(x) {
     ['dag', '#1f9d4d', 'Alle dagen', 'Je hele week bij elkaar, met een grafiek en een kopie om te bewaren.', null, () => doe('dagen'), heeftDag],
     ['huis', '#ef7d00', 'Naar huis', 'Zeg een keer waar je slaapt. Daarna plan je met een tik de weg terug, en zie je hoe laat je uiterlijk weg moet.', '[data-do=huis].opt, [data-do="kies:thuis"]', () => doe('rt:route')],
     ...(GB.satelliet ? [['web', '#1f9fd1', 'Satelliet', 'Luchtfoto onder de pistes, zodat je beter ziet waar je bent. Aan en uit zit onder dit knopje.', '#knoppen [data-do=filter]', async () => { const was = !!F.sat; terug = () => { if (!was) doe('satstil:0'); }; doe('dicht'); await doe('satstil:1'); x.map.easeTo({ center: GB.foto_kijk, zoom: 13.5, duration: 900 }); }]] : []),
-    ['ster', '#e0a100', 'Bewaren', 'Bewaar een piste, lift of restaurant. Die staat daarna bovenaan als je zoekt.', '[data-do^="ster:"]', () => doe('open:p:' + Math.max(0, D.pd.pistes.findIndex(p => p.naam === 'Le Linga')))],
+    ['bewaar', '#0071e3', 'Bewaren', 'Bewaar een piste, lift of restaurant. Die staat daarna bovenaan als je zoekt.', '[data-do^="ster:"]', () => doe('open:p:' + Math.max(0, D.pd.pistes.findIndex(p => p.naam === 'Le Linga')))],
     ...(GEBIEDEN.length > 1 ? [['berg', '#7d6b5d', 'Andere skigebieden', 'De kaart werkt nu ook in ' + GEBIEDEN.filter(g => g.id !== GB.id).map(g => g.naam).join(' en ') + '. Je favorieten en dagen blijven per gebied apart.', '[data-do^="gebied:"]', () => doe('gebieden')]] : []),
-    ['sneeuw', '#0a84ff', 'Sneeuw en weer', 'Zit nu in de tab Open, samen met de webcams.', '[data-do="tab:open"]', () => doe('os:sneeuw')],
-  ];
+  ])];
   // wat al in de app zat die iedereen nu heeft: nog wel in de lijst, niet meer in de rondleiding
-  const EERDER = ['Donkere kaart', 'Dagplan', 'Mijn dag', 'Speel je dag af', 'Alle dagen', 'Naar huis', 'Satelliet', 'Bewaren', 'Sneeuw en weer'], al = q => EERDER.includes(q[2]);
+  const EERDER = ['Donkere kaart', 'Dagplan', 'Mijn dag', 'Speel je dag af', 'Alle dagen', 'Naar huis', 'Satelliet', 'Bewaren'], al = q => EERDER.includes(q[2]);
   let L = [], N = 0; const vers = () => { const l = ALLES.filter(q => !q[6] || q[6]()); L = [...l.filter(q => !al(q)), ...l.filter(al)]; N = l.filter(q => !al(q)).length; };
   // wat Harry moet weten om iets te laten zien
   const kaart = () => { doe('dicht'); x.overzicht(); }, zie = s => { const e = document.querySelector(s); return !!e && !e.hidden && e.getClientRects().length > 0; }, kan = l => l.find(n => x.kan(n));
@@ -96,11 +103,11 @@ export function maakNieuw(x) {
   function richt(l, s) {
     clearInterval(pootT); el.classList.remove('onder'); pootT = setInterval(() => { if (!doel?.isConnected) wijsAan(s); volgPoot(); }, 120); /* een blad dat zichzelf ververst, wijst hij opnieuw aan */ if (!doel) return;
     const over = e => { const k = el.getBoundingClientRect(), q = e.getBoundingClientRect(); return q.top < k.bottom - 4 && q.bottom > k.top + 4 && q.left < k.right && q.right > k.left; };
-    if (doel.closest('#boven')) document.body.classList.add('tourboven'); /* op een kleine telefoon ligt het kaartje over de zoekbalk: nu niet */ else if (over(doel)) { const vrij = echt.find(e => !over(e)); if (vrij) doel = vrij; else if (!doel.closest('#inhoud') && smal()) { el.classList.add('onder'); if (over(doel)) el.classList.remove('onder'); } }
+    if (doel.closest('#boven')) { document.body.classList.add('tourboven'); if (over(doel)) el.style.setProperty('--tb', Math.round(doel.getBoundingClientRect().bottom + 12) + 'px'); /* een knopje onder de zoekbalk: het kaartje komt daar weer onder */ } /* op een kleine telefoon ligt het kaartje over de zoekbalk: nu niet */ else if (over(doel)) { const vrij = echt.find(e => !over(e)); if (vrij) doel = vrij; else if (!doel.closest('#inhoud') && smal()) { el.classList.add('onder'); if (over(doel)) el.classList.remove('onder'); } }
     if ((s.h || 'wijst') === 'wijst') { const a = el.querySelector('.harry')?.getBoundingClientRect(), q = doel.getBoundingClientRect(); if (a) { const hoek = Math.atan2(q.top + Math.min(q.height / 2, 40) - a.top - a.height * .75, q.left + q.width * .6 - a.right) * 180 / Math.PI; el.querySelector('.hf').innerHTML = harry('wijst', Math.round(hoek / 15) * 15); } }
     volgPoot();
   }
-  const weg = () => { document.querySelectorAll('.wijs').forEach(e => e.classList.remove('wijs')); doel = null; clearInterval(pootT); poot.hidden = true; document.body.classList.remove('tourboven'); };
+  const weg = () => { document.querySelectorAll('.wijs').forEach(e => e.classList.remove('wijs')); doel = null; clearInterval(pootT); poot.hidden = true; document.body.classList.remove('tourboven'); el.style.removeProperty('--tb'); };
   const opruim = () => { weg(); S.speelStop?.(true); terug?.(); terug = null; };
   let loopt = null; // wat een stap opent: tik je snel door, dan wacht de volgende daarop, anders komt het blad van de vorige er nog overheen
   const zegt = v => typeof v === 'function' ? v() : v;
@@ -116,13 +123,16 @@ export function maakNieuw(x) {
   }
   // klaar: na wat er nieuw is terug naar die lijst, na de korte ronde naar de kaart, en na een onderwerp blijft open wat Harry liet zien, zodat je zelf verder kunt
   function stop(klaar, daarna) {
-    const r = reeks, s = r?.l[i], eind = () => { opruim(); if (daarna) return daarna(); if (r?.s === 'onderwerp') return s?.na?.(); if (r?.s === 'ronde') return klaar ? kaart() : doe('dicht'); if (klaar) { kaart(); toonNieuw(); } };
+    const r = reeks, s = r?.l[i], eind = () => { opruim(); if (daarna) return daarna(); if (r?.kort) { if (klaar) { x.dagLoopt() ? doe('tab:dag') : doe('dicht'); x.map.easeTo({ ...r.kort, duration: 800 }); /* de kaart weer zoals hij stond */ zeg('Dat was het nieuws.', 'Hele lijst', () => toonNieuw(), 6000); } return; } if (r?.s === 'onderwerp') return s?.na?.(); if (r?.s === 'ronde') return klaar ? kaart() : doe('dicht'); if (klaar) { kaart(); toonNieuw(); } };
     i = -1; el.hidden = true; document.body.classList.remove('tourt'); eind(); loopt?.then(() => { if (i < 0) eind(); });
   }
+  // alleen wat er sinds jouw vorige versie bij kwam
+  const laatNieuw = l => { nieuws.gekeken(); if (l.length) begin({ s: 'nieuw', l: l.map(vorm), n: l.length, kort: { center: x.map.getCenter(), zoom: x.map.getZoom() } }); };
+  const nieuws = maakNieuws({ x, nu: NIEUW, alle: () => { vers(); return L.slice(0, N); }, laat: laatNieuw, lijstOpen: () => toonNieuw() });
   function toonNieuw() {
-    reeks = null; vers(); const rij = ([ic, k, t, u], n) => `<button class="rij pijl" data-do="tour:${n}"><span class="bord vk" style="--k:${k}">${icoon(ic)}</span><span class="m"><b>${t}</b><small>${u.split('. ')[0].replace(/\.$/, '')}.</small></span></button>`;
-    toon(`<h2>Wat is er nieuw</h2><p class="bij na">Tik op iets om het te openen.</p><div class="kn"><button class="k hoofd" data-do="tour:0">Start de rondleiding</button></div>
-      <div class="groep">${L.slice(0, N).map(rij).join('')}</div>${N < L.length ? `<h3 class="kopje">Zat er al in</h3><div class="groep">${L.slice(N).map((q, n) => rij(q, n + N)).join('')}</div>` : ''}`, { id: 'nieuw', vol: true });
+    reeks = null; nieuws.gekeken(); vers(); const k = nieuws.nieuw().length; const rij = ([ic, k, t, u], n) => `<button class="rij pijl" data-do="tour:${n}"><span class="bord vk" style="--k:${k}">${icoon(ic)}</span><span class="m"><b>${t}</b><small>${u.split('. ')[0].replace(/\.$/, '')}.</small></span></button>`;
+    toon(`<h2>Wat is er nieuw</h2><p class="bij na">Tik op iets om het te openen.</p><div class="kn"><button class="k hoofd" data-do="${k && !window.DEMO_CODE ? 'nwlaat' : 'tour:0'}">Start de rondleiding</button></div>
+      ${k ? `<h3 class="kopje">Nieuw in deze update</h3><div class="groep">${L.slice(0, k).map(rij).join('')}</div>${k < N ? '<h3 class="kopje">Kort geleden</h3>' : ''}` : ''}${k < N ? `<div class="groep">${L.slice(k, N).map((q, n) => rij(q, n + k)).join('')}</div>` : ''}${N < L.length ? `<h3 class="kopje">Zat er al in</h3><div class="groep">${L.slice(N).map((q, n) => rij(q, n + N)).join('')}</div>` : ''}`, { id: 'nieuw', vol: true });
   }
   // Harry's eigen blad: wat wil je doen?
   const tipsAan = () => haal('harrytips', true), hoofd = () => `<span class="bord hk">${harry('zwaait')}</span>`;
@@ -132,7 +142,7 @@ export function maakNieuw(x) {
     toon(`<div class="hkop">${harry('zwaait')}<div><h2>Handige Harry</h2><p>Wat wil je doen? Ik laat het je zien.</p></div></div>
       <div class="kn"><button class="k hoofd" data-do="harryronde">Korte ronde langs alles</button></div>
       ${Object.entries(KOPJES).map(([b, n]) => { const q = l.filter(o => o.bij === b); return q.length ? `<h3 class="kopje">${n}</h3><div class="groep">${q.map(rij).join('')}</div>` : ''; }).join('')}
-      <h3 class="kopje">Verder</h3><div class="groep"><button class="rij pijl" data-do="nieuw"><span class="bord vk" style="--k:#e0a100">${icoon('ster')}</span><span class="m"><b>Wat is er nieuw</b><small>Alles wat er pas bij kwam</small></span></button>${x.schakel('harrytips', tipsAan(), 'Tips van Harry', { uitleg: 'Hoogstens een per dag, nooit terwijl je dag loopt' })}</div>`, { id: 'harry', vol: true });
+      <h3 class="kopje">Verder</h3><div class="groep"><button class="rij pijl" data-do="nieuw"><span class="bord vk" style="--k:#0071e3">${icoon('cadeau')}</span><span class="m"><b>Wat is er nieuw</b><small>Alles wat er pas bij kwam</small></span>${nieuws.stip()}</button>${x.schakel('harrytips', tipsAan(), 'Tips van Harry', { uitleg: 'Hoogstens een per dag, nooit terwijl je dag loopt' })}</div>`, { id: 'harry', vol: true });
   }
   // het welkom voor wie de kaart voor het eerst opent
   const welkom = () => `<div class="hwel"><div class="hballon"><b>Hoi, ik ben Handige Harry</b><p>Zal ik je laten zien wat de kaart kan? Het zijn zes stapjes.</p></div>${harry('zwaait')}</div><div class="kn twee"><button class="k" data-do="dicht">Ik kijk zelf rond</button><button class="k hoofd" data-do="harryronde">Loop met me mee</button></div>`;
@@ -146,6 +156,6 @@ export function maakNieuw(x) {
   }
   const onderwerp = k => { const o = ONDERWERPEN(K).find(q => q.k === k); if (o) begin({ s: 'onderwerp', ...o }); };
   addEventListener('keydown', e => { if (e.key === 'Escape' && i >= 0 && !document.querySelector('#vraag')) { e.preventDefault(); stop(false); } });
-  return { DOE: { nieuw: () => { if (i >= 0) return stop(false, toonNieuw); if (x.bladOp() === 'harry') S.terug = { naam: 'Handige Harry', doe: toonHarry }; toonNieuw(); }, tour: n => begin(nieuwReeks(), +n), tstap: n => stap(+n), tourstop: () => stop(false), harry: toonHarry, harrydoe: onderwerp, harryronde: () => begin({ s: 'ronde', l: RONDE(K) }), harrytips: () => { bewaar('harrytips', !tipsAan()); toonHarry(); } },
-    bezig: () => i >= 0, stop: () => stop(false), deur, welkom, blad, zeg };
+  return { DOE: { nieuw: () => { if (i >= 0) return stop(false, toonNieuw); if (x.bladOp() === 'harry') S.terug = { naam: 'Handige Harry', doe: toonHarry }; toonNieuw(); }, nwkaart: () => nieuws.toon(), nwlaat: () => laatNieuw(nieuws.nieuw()), tour: n => begin(nieuwReeks(), +n), tstap: n => stap(+n), tourstop: () => stop(false), harry: toonHarry, harrydoe: onderwerp, harryronde: () => begin({ s: 'ronde', l: RONDE(K) }), harrytips: () => { bewaar('harrytips', !tipsAan()); toonHarry(); } },
+    bezig: () => i >= 0, stop: () => stop(false), deur, welkom, blad, zeg, nieuws, alles: ALLES };
 }

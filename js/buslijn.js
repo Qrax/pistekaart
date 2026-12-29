@@ -55,6 +55,21 @@ export function bijHalte(bus, hs, dag, nu) {
 // haltes bij een plek op de kaart: eerst op naam, anders wat er vlakbij staat
 export function haltesBij(bus, ll, max = 90) { const l = bus.haltes.map((q, h) => ({ h, d: afstand(plek(bus, h), ll) })).filter(x => x.d < max && bus.p.some(p => p.h.includes(x.h))).sort((a, b) => a.d - b.d); return l.length ? uniek([...l.map(x => x.h), ...bus.groep(l[0].h).filter(h => bus.p.some(p => p.h.includes(h)))]) : []; }
 
+// ---------- de bus naar huis: welke lijnen stoppen bij je huis, en waar stap je in: [{ l, k, kant, h, halte, uit, d, loop, v, ...straks }], de eerste bus voorop
+// hier: waar je bent, of niets: dan telt de lijn vanaf zijn begin. Per lijn een instaphalte: samen het minst lopen, bij jou en bij huis
+export function naarHuis(bus, huis, hier, dag, nu, { bij = 800, ver = 1500, n = 4 } = {}) {
+  const thuis = bus.haltes.map((q, h) => afstand(plek(bus, h), huis)), van = hier && bus.haltes.map((q, h) => afstand(plek(bus, h), hier)), m = new Map();
+  const eruit = (p, i) => { let z = -1; for (let j = i + 1; j < p.h.length; j++) if (thuis[p.h[j]] <= bij && !p.geenUit?.includes(j) && (z < 0 || thuis[p.h[j]] < thuis[p.h[z]])) z = j; return z; };
+  bus.p.forEach((p, pi) => p.h.forEach((h, i) => {
+    if (!opent(bus, pi, i) || !van && i || van && van[h] > thuis[h]) return; const z = eruit(p, i); if (z < 0) return; // ligt je huis dichterbij dan de halte, dan loop je
+    const kost = thuis[p.h[z]] + (van ? van[h] : 0), b = m.get(p.l); if (!b || kost < b.kost) m.set(p.l, { l: p.l, pi, h, halte: naam(bus, h), uit: naam(bus, p.h[z]), d: van ? van[h] : null, loop: thuis[p.h[z]], kost });
+  }));
+  let l = [...m.values()]; if (van) { const dicht = l.filter(x => x.d <= ver); l = dicht.length ? dicht : l.filter(x => x.d <= 4000).sort((a, b) => a.d - b.d).slice(0, 2); }
+  return l.map(({ pi, kost, ...x }) => {
+    const K = kanten(bus, x.l), kant = K.findIndex(k => k.p.includes(pi)), k = K[kant], v = vertrek(bus, k, x.halte, dag), komt = q => { const z = eruit(bus.p[q.pi], q.i); return z >= 0 && naam(bus, bus.p[q.pi].h[z]) === x.uit; }; v.vast = v.vast.filter(komt); v.blok = v.blok.filter(komt); return { ...x, k, kant, v, ...straks(v, nu) };
+  }).sort((a, b) => a.eerst - b.eerst || a.kost - b.kost || a.l - b.l).slice(0, n);
+}
+
 // ---------- de lijn op de kaart. Kennen we de weg tussen twee haltes, dan die; anders een rechte lijn die als schets getekend wordt
 const OM = 1.9; // verder om dan dit is niet de weg van de bus: het stratenplan kent dan een stuk niet
 export function stukken(bus, pi) {

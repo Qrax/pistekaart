@@ -44,21 +44,23 @@ export const ONDERWERPEN = k => [
     { t: 'Kijk hoe hij erbij ligt', z: () => `Hier heb je ${k.piste().naam}${k.GB.stand ? ': open of dicht, de sneeuw en het hoogteprofiel' : ', met het hoogteprofiel'}. Met Route breng ik je erheen.`, waar: '[data-do^="naar:p:"]', doe: () => k.doe('open:p:' + k.piste().id) }] },
   { k: 'ster', bij: 'berg', i: 'ster', c: '#e0a100', t: 'Pistes sterren geven', u: 'En slechte pistes overslaan', kan: ['sterzet'], l: [
     { t: 'Geef sterren', z: 'Tik op 1 tot 5 sterren. Bij een slechte piste kun je kiezen voor overslaan, dan gaat de route eromheen.', waar: '[data-do^="sterzet:"]', doe: () => k.doe('open:p:' + k.piste().id) }] },
-  { k: 'rondje', bij: 'berg', i: 'lift', c: '#1a8f4c', t: 'Veel piste, weinig lift', u: 'De beste rondjes', kan: ['rondjes'], l: [
+  { k: 'rondje', bij: 'berg', i: 'rondje', c: '#1a8f4c', t: 'Veel piste, weinig lift', u: 'De beste rondjes', kan: ['rondjes'], l: [
     { t: 'Beste rondjes', z: 'Bovenaan staat de lift waar je het langst rijdt voor je tijd in de lift en de rij. Tik erop, dan zie je hem op de kaart.', waar: '[data-do^="rondje:"]', doe: () => k.doe('rondjes') }] },
   { k: 'route', bij: 'berg', i: 'route', c: '#1a8f4c', t: 'Ergens heen', u: 'De weg over pistes en liften', l: [
     { t: 'Kies waar je heen wilt', z: 'Je vertrekt vanaf je eigen plek. Tik op Naar en kies een lift, een piste of een restaurant.', waar: '.veld.naar', doe: () => k.doe('rt:route') },
     { t: 'Zeggen kan ook', z: 'Tik op de microfoon en zeg bijvoorbeeld: waar is de dichtstbijzijnde wc.', waar: '#kpraat', doe: k.kaart, als: () => k.zie('#kpraat') },
     { t: 'De weg naar huis', z: 'Zeg een keer waar je slaapt. Daarna plan je met een tik de weg terug.', waar: '[data-do=huis].opt, [data-do="kies:thuis"].opt', doe: () => k.doe('rt:route') }] },
-  { k: 'open', bij: 'berg', i: 'open', c: '#2a9d4a', t: 'Zien wat er open is', u: 'Liften, pistes, sneeuw en webcams', als: () => !!k.GB.stand, l: [
-    { t: 'Open of dicht', z: 'Per station zie je welke liften en pistes open zijn. De tijd erbij zegt hoe vers dat is.', waar: ['details[open] > summary', '[data-do="os:stand"]'], doe: () => k.doe('os:stand') },
-    { t: 'Sneeuw en weer', z: 'Hier staan het weer per dag en de sneeuw, met de webcams eronder.', waar: '[data-do="os:sneeuw"]', doe: () => k.doe('os:sneeuw') }] },
+  { k: 'open', bij: 'berg', i: 'open', c: '#2a9d4a', t: 'Zien wat er open is', u: 'Liften en pistes, per station', als: () => !!k.GB.stand, l: [
+    { t: 'Open of dicht', z: 'Per station zie je welke liften en pistes open zijn. De tijd erbij zegt hoe vers dat is.', waar: ['details[open] > summary', '[data-do="tab:open"]'], doe: () => k.doe('os:stand') }] },
+  { k: 'weer', bij: 'berg', i: 'zonwolk', c: '#1f7fd1', t: 'Het weer bekijken', u: 'Per uur, met sneeuw en webcams', l: [
+    { t: 'Tik op het weer', z: 'Naast Vandaag staat hoe koud het boven is. Tik erop voor al het weer.', waar: '#weerchip', doe: k.kaart },
+    { t: 'Alles over het weer', z: () => `Per uur en per dag, boven en in het dorp. Eronder staan zon en mist op de kaart${k.GB.cams ? ', de webcams' : ''}${k.GB.stand ? ' en de sneeuw' : ''}.`, waar: ['.weer', '.wr-k'], doe: () => k.doe('weer') }] },
   { k: 'eten', bij: 'berg', i: 'eten', c: '#ef7d00', t: 'Eten vinden', u: 'Dichtbij, en in de zon als je wilt', l: [
     { t: 'Eten in de buurt', z: () => `De dichtste staat bovenaan.${k.zie('.zonknop') ? ' Met Nu in de zon zie je waar het terras zon heeft.' : ''} Een wc, winkel of hulppost vind je hier ook.`, waar: '.dagen', doe: () => k.doe('tab:eten') }] },
   { k: 'zon', bij: 'berg', i: 'zon', c: '#f08c00', t: 'De zon opzoeken', u: 'Waar en hoe laat hij schijnt', l: [
-    { t: 'Zon en schaduw', z: 'Tik op de kaart op het zonnetje rechts. Sleep dan over de dag: de schaduw van de bergen schuift mee.', waar: '#zonpaneel .zb', doe: () => { k.terug(() => k.doe('zonuit')); k.doe('zonop'); k.overzicht(); } }] },
+    { t: 'Zon en schaduw', z: 'Je vindt dit bij Weer. Sleep over de dag: de schaduw van de bergen schuift mee.', waar: '#zonpaneel .zb', doe: () => { k.terug(() => k.doe('zonuit')); k.doe('zonop'); k.overzicht(); } }] },
   { k: 'mist', bij: 'berg', i: 'zonwolk', c: '#7a8597', t: 'Zien waar het mistig is', u: 'Waar je in de wolken zit', kan: ['mist', 'mistop'], l: [
-    { t: 'Mist en wolken', z: 'Hier zie je op welke hoogte je in de mist zit, en waar je erboven of eronder skiet. Het is een verwachting, dus kijk ook op een webcam.', waar: '.mvl', doe: () => { k.terug(() => k.doe('mistuit')); k.doe('mistop'); } }] },
+    { t: 'Mist en wolken', z: 'Je vindt dit bij Weer. Je ziet op welke hoogte je in de mist zit. Het is een verwachting, dus kijk ook op een webcam.', waar: '.mvl', doe: () => { k.terug(() => k.doe('mistuit')); k.doe('mistop'); } }] },
   { k: 'plan', bij: 'dag', i: 'plan', c: '#1a8f4c', t: 'Je dag plannen', u: 'Pistes, eten en op tijd terug', l: [
     { t: 'Zeg wat je leuk vindt', z: 'Rustig of juist vol, breed of steil. Ik maak er een hele dag van.', waar: '[data-do=skmaak]', doe: () => k.doe('skidag') },
     { t: 'Zo ziet een plan eruit', z: 'Je ziet hoe laat je waar bent en of je de laatste lift haalt. Sleep een plan omlaag, dan blijft het op de kaart staan.', waar: '.totaal', doe: () => k.link(k.voorbeeld()), na: () => k.doe('dicht') }] },
@@ -83,9 +85,10 @@ export const ONDERWERPEN = k => [
   { k: 'val', bij: 'samen', i: 'val', c: '#ff3b30', t: 'Vallen en het alarm', u: 'Tellen, en hulp na een harde val', l: [
     { t: 'Tellen en alarm', z: 'Mijn dag telt je vallen. Het alarm na een harde val zet je hier zelf aan. Het belt nooit zelf 112.', waar: '[data-do="valzet:alarm"]', doe: () => k.doe('valkeuze') }] },
   { k: 'offline', bij: 'kaart', i: 'offline', c: '#0a84ff', t: 'Zonder internet', u: 'Werkt hij straks op de berg?', l: [
-    { t: 'Zonder internet', z: () => k.zie('.tip .ic[style*="--open"]') ? 'Alles staat op je telefoon. Zonder internet zie je de laatste stand, met de tijd erbij.' : 'Hier staat of de kaart al op je telefoon staat. Is hij nog bezig, laat hem dan even open met internet.', waar: '.tip:not(.rood)', doe: () => k.doe('over') }] },
+    { t: 'Zonder internet', z: () => k.zie('#netrij[data-staat=klaar]') ? 'Alles staat op je telefoon. Zonder internet zie je de laatste stand, met de tijd erbij.' : 'Hier staat of de kaart al op je telefoon staat. Is hij nog bezig, laat hem dan even open met internet.', waar: '#netrij', doe: () => k.doe('meer') }] },
   { k: 'stijl', bij: 'kaart', i: 'lagen', c: '#e0a100', t: 'De kaart mooier maken', u: 'Satelliet, donker en grotere letters', l: [
-    { t: 'Kies hoe hij eruitziet', z: 'Tik op een voorbeeld, de kaart erboven verandert meteen mee. Donker en grotere letters staan eronder.', waar: '.stijlen', doe: () => k.doe('filter') }] },
+    { t: 'Kies hoe hij eruitziet', z: 'Tik op een voorbeeld, de kaart erboven verandert meteen mee.', waar: '.stijlen', doe: () => k.doe('filter') },
+    { t: 'Donker en letters', z: 'Die zitten bij Meer, achter de drie puntjes op de kaart. Daar zoek je ook naar updates.', waar: '[data-do^="thema:"]', doe: () => k.doe('meer') }] },
 ].filter(o => (!o.kan || k.kan(o.kan)) && (!o.als || o.als())).map(o => ({ ...o, l: o.l.filter(s => !s.als || s.als()) })).filter(o => o.l.length);
 
 // ---------- een enkele tip op het goede moment: hoogstens een per dag, elke tip een keer, nooit terwijl je dag, route of plan loopt

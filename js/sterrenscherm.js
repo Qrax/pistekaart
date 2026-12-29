@@ -68,7 +68,7 @@ export function maakSterren(x) {
 
   // ---------- in andere schermen
   const klein = id => { const o = id != null && van(id); return o ? `<small class="sg" aria-label="${sterTekst(o.c)}${o.x ? ', overslaan' : ''}">${cijfer(o.c)}${icoon('ster')}${o.x ? ' overslaan' : ''}</small>` : ''; };
-  const deur = () => lijst().length ? `<div class="groep"><button class="rij pijl" data-do="sterren"><span class="bord vk" style="--k:#b25000">${icoon('ster')}</span><span class="m"><b>Beste en slechtste pistes</b><small>Volgens ${lijst().some(q => q.o.ander.length) ? 'jullie' : 'jouw'} sterren</small></span></button></div>` : '';
+  const deur = () => { const l = lijst(); return `<div class="groep"><button class="rij pijl" data-do="sterren"><span class="bord vk" style="--k:#b25000">${icoon('ster')}</span><span class="m"><b>${l.length ? 'Beste en slechtste pistes' : 'Jouw sterren'}</b><small>${l.length ? `Volgens ${l.some(q => q.o.ander.length) ? 'jullie' : 'jouw'} sterren` : 'Geef een piste sterren, dan staat hij hier'}</small></span></button></div>`; };
   const boete = () => { if (R.geenSter) return undefined; const m = new Map(); for (const { id, o } of alle()) { const e = extra(o); if (e) m.set(id, e); } return m.size ? Object.assign(id => m.get(id) || 0, { merk: [...m].join() }) : undefined; }; // merk: zo ziet een plan dat er iets veranderde
   function alle() { const l = []; for (const p of D.pd.pistes) if (p.w?.length) { const o = van(p.id); if (o) l.push({ id: p.id, o }); } return l; }
   // wat de route ermee deed: [[soort, tekst]] voor onder de route. zoek(o) rekent dezelfde route met andere opties
