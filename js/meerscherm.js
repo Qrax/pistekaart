@@ -5,6 +5,7 @@ import { PAKKEN, VAST } from './gebied.js';
 import { themaKeuze } from './thema.js';
 import { letterRij } from './letters.js';
 import { hoe, staanAan } from './meldingen.js';
+import { feedbackRij } from './feedbackscherm.js';
 
 const IETS = ['nieuw', 'harry', 'over', 'gebieden', 'dagen', 'groep']; // wie een van deze bladen vanuit Meer opent, gaat met een tik terug
 export function maakMeer({ $, S, toon, seg, icoon, nieuw, gebieden, bijwerken, samen, heeftSchil, haalApk, bladOp }) {
@@ -32,7 +33,7 @@ export function maakMeer({ $, S, toon, seg, icoon, nieuw, gebieden, bijwerken, s
       <h3 class="kopje">Licht of donker</h3>${seg([['auto', 'Automatisch'], ['licht', 'Licht'], ['donker', 'Donker']].map(([k, n]) => ['thema:' + k, n, themaKeuze() === k]))}
       <h3 class="kopje">Lettergrootte</h3>${letterRij()}<p class="bij na">Automatisch volgt je telefoon.</p>
       <h3 class="kopje">De app</h3><div class="groep"><div id="bijrij">${bijwerken.rij()}</div>${netRij()}</div>
-      <div class="groep">${meldRij()}${gebieden.rij()}${rij('dagen', 'dag', '#2a9d4a', 'Alle dagen', 'Je hele week, en een kopie maken')}${!APP && S.apk && /Android/.test(navigator.userAgent) ? `<a class="rij pijl" href="${APK}"><span class="bord vk" style="--k:#2a9d4a">${icoon('offline')}</span><span class="m"><b>Android-app</b><small>Downloaden${S.apk > 1e6 ? `, ${Math.round(S.apk / 1e6)} MB` : ''}. Daarna werkt hij zichzelf bij</small></span></a>` : ''}${rij('over', 'info', '#8e8e93', 'Over deze kaart', los ? 'Uitleg en bronnen' : 'Uitleg, beginscherm en bronnen')}</div>`, { id: 'meer', vol: true });
+      <div class="groep">${meldRij()}${gebieden.rij()}${rij('dagen', 'dag', '#2a9d4a', 'Alle dagen', 'Je hele week, en een kopie maken')}${!APP && S.apk && /Android/.test(navigator.userAgent) ? `<a class="rij pijl" href="${APK}"><span class="bord vk" style="--k:#2a9d4a">${icoon('offline')}</span><span class="m"><b>Android-app</b><small>Downloaden${S.apk > 1e6 ? `, ${Math.round(S.apk / 1e6)} MB` : ''}. Daarna werkt hij zichzelf bij</small></span></a>` : ''}${feedbackRij()}${rij('over', 'info', '#8e8e93', 'Over deze kaart', los ? 'Uitleg en bronnen' : 'Uitleg, beginscherm en bronnen')}</div>`, { id: 'meer', vol: true });
   }
   return {
     toon: toonMeer, vers: () => { if (bladOp() === 'meer') toonMeer(); }, van: id => IETS.includes(id),

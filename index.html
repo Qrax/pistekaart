@@ -2,7 +2,7 @@
 <html lang="nl">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-QGlm5CxEm9FsCvB9et9kpjAWoStw3iAg2D+NKH9KmlI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' blob: data: https://piste.koelman.dev https://groep.koelman.dev https://raw.githubusercontent.com https://api.open-meteo.com https://tourism.api.opendatahub.com http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-fsmq27OiEZMfncaNcRh5L/BNzEWFkXvNfr60j7sdvws='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' blob: data: https://piste.koelman.dev https://groep.koelman.dev https://raw.githubusercontent.com https://api.open-meteo.com https://tourism.api.opendatahub.com http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Pistekaart Portes du Soleil</title>
 <meta name="description" content="Pistes, liften, stand en eten in Portes du Soleil. Werkt zonder internet.">
@@ -34,7 +34,7 @@ window.laadLang = setTimeout(() => { const p = document.querySelector('#begin:no
 })();
 // de scripts ophalen zonder te wachten tot de browser ze laag na laag ontdekt, maar pas als 'Kaart laden' in beeld staat. De allereerste keer daarna meteen de rekenhulp van de kaart; later staat die op de telefoon
 requestAnimationFrame(() => {
-  const VOORUIT = ["lib/maplibre-gl.mjs", "js/app.js", "js/hulp.js", "js/gebied.js", "js/keur.js", "js/pakket.js", "js/config.js", "js/iconen.js", "js/route.js", "js/bus.js", "js/stand.js", "js/odh.js", "js/dag.js", "js/topsnel.js", "js/lifttijd.js", "js/plan.js", "js/gebiedkeuze.js", "js/bijwerken.js", "js/samen.js", "js/skidagscherm.js", "js/wens.js", "js/sneeuw.js", "js/zon.js", "js/wensscherm.js", "js/jacht.js", "js/skidag.js", "js/afspreekscherm.js", "js/afspreken.js", "js/kaart.js", "js/thema.js", "js/stijlen.js", "js/routebeeld.js", "js/groep.js", "js/sterren.js", "js/groepen.js", "js/qr.js", "js/google.js", "js/meldingen.js", "js/onderweg.js", "js/routemeld.js", "js/nieuw.js", "js/harry.js", "js/nieuws.js", "js/letters.js", "js/spraak.js", "js/deeldag.js", "js/sneeuwscherm.js", "js/sterrenscherm.js", "js/groepsdag.js", "js/reis.js", "js/valscherm.js", "js/vallen.js", "js/valkaart.js", "js/topscherm.js", "js/invoerscherm.js", "js/invoer.js", "js/camerascherm.js", "js/camera.js", "js/fotolees.js", "js/rondjescherm.js", "js/rondje.js", "js/meerscherm.js", "js/dried.js", "js/vlieg.js", "js/zonscherm.js", "js/mistscherm.js", "js/mist.js", "js/jachtscherm.js", "js/penningen.js", "js/fotoscherm.js", "js/fotoreken.js", "js/fotoopslag.js", "js/bolkijker.js", "js/vandaagscherm.js", "js/lucht.js", "js/vandaag.js", "js/weerscherm.js", "js/buslijnscherm.js", "js/buslijn.js", "js/camkaart.js", "js/drukte.js", "js/functies.js", "js/zakstand.js"], WERKER = "lib/maplibre-gl-worker.mjs?v=6.23.1"; // gevuld door bouw/07_inpakken.py
+  const VOORUIT = ["lib/maplibre-gl.mjs", "js/app.js", "js/hulp.js", "js/gebied.js", "js/keur.js", "js/pakket.js", "js/config.js", "js/iconen.js", "js/route.js", "js/bus.js", "js/stand.js", "js/odh.js", "js/dag.js", "js/topsnel.js", "js/lifttijd.js", "js/plan.js", "js/gebiedkeuze.js", "js/bijwerken.js", "js/samen.js", "js/skidagscherm.js", "js/wens.js", "js/sneeuw.js", "js/zon.js", "js/wensscherm.js", "js/jacht.js", "js/skidag.js", "js/afspreekscherm.js", "js/afspreken.js", "js/kaart.js", "js/thema.js", "js/stijlen.js", "js/routebeeld.js", "js/groep.js", "js/sterren.js", "js/groepen.js", "js/qr.js", "js/google.js", "js/meldingen.js", "js/feedbackscherm.js", "js/feedback.js", "js/onderweg.js", "js/routemeld.js", "js/nieuw.js", "js/harry.js", "js/nieuws.js", "js/letters.js", "js/spraak.js", "js/deeldag.js", "js/sneeuwscherm.js", "js/sterrenscherm.js", "js/groepsdag.js", "js/reis.js", "js/valscherm.js", "js/vallen.js", "js/valkaart.js", "js/topscherm.js", "js/invoerscherm.js", "js/invoer.js", "js/camerascherm.js", "js/camera.js", "js/fotolees.js", "js/rondjescherm.js", "js/rondje.js", "js/meerscherm.js", "js/dried.js", "js/vlieg.js", "js/zonscherm.js", "js/mistscherm.js", "js/mist.js", "js/jachtscherm.js", "js/penningen.js", "js/fotoscherm.js", "js/fotoreken.js", "js/fotoopslag.js", "js/bolkijker.js", "js/vandaagscherm.js", "js/lucht.js", "js/vandaag.js", "js/weerscherm.js", "js/buslijnscherm.js", "js/buslijn.js", "js/camkaart.js", "js/drukte.js", "js/functies.js", "js/vraagai.js", "js/zakstand.js"], WERKER = "lib/maplibre-gl-worker.mjs?v=6.23.1"; // gevuld door bouw/07_inpakken.py
   for (const f of VOORUIT) { const l = document.createElement('link'); l.rel = 'modulepreload'; if (f === 'lib/maplibre-gl.mjs' && !navigator.serviceWorker?.controller) l.onload = () => { fetch(WERKER).catch(() => {}); }; l.href = f; document.head.append(l); }
 });
 // lettergrootte: met de telefoon mee of zelf gekozen onder Kaartlagen. --g is de maat waar stijl.css alle letters mee vermenigvuldigt
@@ -73,6 +73,7 @@ requestAnimationFrame(() => {
 
 <header id="boven">
   <button id="zoekknop" class="zoekbalk glas" data-do="zoek"><span class="i" data-i="zoek"></span><span>Zoek piste, lift of eten</span></button>
+  <button id="khulp" data-do="helpdesk" aria-label="Hulp"><span class="i" data-i="helpdesk"></span></button>
   <button id="groepknop" class="glas" data-do="groep" aria-label="Groep"><span class="i" data-i="groep"></span></button>
   <button id="standchip" class="chip glas" data-do="vandaag" aria-label="Vandaag. Stand laden"><i class="stip"></i><b>Vandaag</b><span>Stand laden</span></button>
   <button id="weerchip" class="chip glas" data-do="weer" aria-label="Weer"><span class="i" data-i="zonwolk"></span><b hidden></b></button>
@@ -98,6 +99,7 @@ requestAnimationFrame(() => {
 <section id="blad" aria-live="polite" hidden>
   <button class="greep" id="greep" aria-label="Paneel groter of kleiner"><span></span></button>
   <button class="dicht" data-do="dicht" aria-label="Sluiten"><span class="i" data-i="sluit"></span></button>
+  <button class="dicht" id="bladhulp" data-do="helpdesk:blad" aria-label="Hulp" hidden><span class="i" data-i="vraagteken"></span></button>
   <div id="inhoud"></div>
 </section>
 

@@ -23,6 +23,7 @@ const P = {
   sleeplift: '<path d="M21 2.6l-8 9"/><circle cx="8.2" cy="5.2" r="2" fill="currentColor"/><path d="M8.2 10L7 14.6l4.4 1.2-.6 4M8.4 10.6l4.8 1M3.5 21.8l16-2.8"/>',
   touwlift: '<path d="M3 15l18-7M8 13v7M16 10v7"/>',
   loopband: '<path d="M4.6 16.5L17 8.3a2.6 2.6 0 0 1 2.8 4.3L7.4 20.8a2.6 2.6 0 0 1-2.8-4.3zM6 18.6h.01M18.4 10.4h.01"/>',
+  helpdesk: '<circle cx="12" cy="12" r="8.7"/><path d="M9.5 9.6a2.55 2.55 0 1 1 3.8 2.25c-.85.5-1.3.95-1.3 1.95M12 16.7h.01"/>', vraagteken: '<path d="M8.3 8.6a3.8 3.8 0 1 1 5.7 3.3c-1.3.75-2 1.45-2 3M12 19h.01"/>', stuur: '<path d="M12 19V5.5M6.2 11.3L12 5.5l5.8 5.8"/>',
   hulp: '<path d="M9 3.5h6V9h5.5v6H15v5.5H9V15H3.5V9H9z"/>',
   wc: '<circle cx="8" cy="4.6" r="1.8"/><path d="M8 8v7M5.4 9h5.2M6.4 15v6M9.6 15v6M12.8 3v18"/><circle cx="17.4" cy="4.6" r="1.8"/><path d="M17.4 8l-2.6 7.5h5.2zM16.2 15.5V21M18.6 15.5V21"/>',
   bus: '<rect x="4" y="3.5" width="16" height="14.5" rx="2.5"/><path d="M4 12h16M7 18v2.5M17 18v2.5M7.5 15h.01M16.5 15h.01"/>',
@@ -58,6 +59,7 @@ P.cadeau = '<path d="M4.8 12v7a1.6 1.6 0 0 0 1.6 1.6h11.2a1.6 1.6 0 0 0 1.6-1.6v
 P.pauze = '<path d="M8.6 5.5v13M15.4 5.5v13"/>';
 P.aa = '<path d="M2.6 18.5L7.8 5.5l5.2 13M4.4 14.2h6.8"/><circle cx="17.6" cy="15.2" r="3.4"/><path d="M21 11.6v7"/>';
 P.meter = '<path d="M5.2 18.4a8.7 8.7 0 1 1 13.6 0M12 13.4l4-4.4M7 13.2h.01M8.4 9.4h.01M12 7.8h.01"/><circle cx="12" cy="13.6" r="1.2"/>';
+P.praatje = '<path d="M5.6 4.5h12.8a2.1 2.1 0 0 1 2.1 2.1v7.6a2.1 2.1 0 0 1-2.1 2.1h-6.2L7.6 20v-3.7h-2a2.1 2.1 0 0 1-2.1-2.1V6.6a2.1 2.1 0 0 1 2.1-2.1zM8 8.8h8M8 12.2h5"/>';
 P.bel = '<path d="M6.2 16.6c1-1.2 1.4-2.6 1.4-4.6v-1.6a4.4 4.4 0 0 1 8.8 0V12c0 2 .4 3.4 1.4 4.6zM10.2 19.4a2 2 0 0 0 3.6 0M12 6V4.4"/>';
 export const icoon = (n, k = '') => `<svg class="ic ${k}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || P.info}</svg>`;
 

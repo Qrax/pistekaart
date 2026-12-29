@@ -195,14 +195,21 @@ export function maakSpraak(x) {
   const stil = () => { if (A) A.zeg(''); else window.speechSynthesis?.cancel(); };
 
   // ---- luisteren
-  async function praat() {
-    if (wacht) return stop(); stil();
-    const zoekt = !$('#zoeker').hidden; if (!APP && !navigator.onLine) return melding('Praten werkt alleen met internet. Typ het even.', 'Zoek', () => zoekt || doe('zoek'));
-    if (!haal('spraakok', false)) { if (!await vraag('Praten met de kaart', 'Je stem wordt omgezet door de spraakherkenning van je telefoon, van Google of Apple. Wat je zegt kan naar hen gaan. De kaart zelf bewaart niets.', { ok: 'Begrepen' })) return; bewaar('spraakok', true); }
+  let help = false; // je spreekt een vraag in voor de helpdesk
+  const mag = async () => { if (!haal('spraakok', false)) { if (!await vraag('Praten met de kaart', 'Je stem wordt omgezet door de spraakherkenning van je telefoon, van Google of Apple. Wat je zegt kan naar hen gaan. De kaart zelf bewaart niets.', { ok: 'Begrepen' })) return false; bewaar('spraakok', true); } return true; };
+  async function praat(doel) {
+    if (wacht) return stop(); stil(); help = doel === 'help';
+    const zoekt = !$('#zoeker').hidden; if (!APP && !navigator.onLine) return melding('Praten werkt alleen met internet. Typ het even.', help ? null : 'Zoek', () => zoekt || doe('zoek'));
+    if (!await mag()) return;
     navigator.vibrate?.(30); const n = ++beurt; let l = null; setTimeout(lijst, 120); // de namen klaarzetten terwijl je praat
     if (zoekt) $('#zoekveld').blur();
     try { l = await (APP ? viaApp() : viaWeb()); } catch (e) { fout(e.message); return; } finally { if (n === beurt) { wacht = null; laagWeg(); } }
     if (n !== beurt || !l) return; if (!l.length) return nietVerstaan(''); navigator.vibrate?.(20); verwerk(l, !$('#zoeker').hidden);
+  }
+  // inspreken in een tekstveld: geeft wat er gezegd is, of niets als dat niet lukte of je stopte
+  let kopje = null; async function hoor(titel, vb) {
+    if (wacht) { stop(); return ''; } stil(); help = false; if (!APP && !navigator.onLine) { melding('Praten werkt alleen met internet. Typ het even.'); return ''; } if (!await mag()) return ''; navigator.vibrate?.(30); const n = ++beurt; let l = null; kopje = [titel, vb];
+    try { l = await (APP ? viaApp() : viaWeb()); } catch (e) { fout(e.message, false); return ''; } finally { kopje = null; if (n === beurt) { wacht = null; laagWeg(); } } if (n !== beurt || !l) return ''; if (help) return l.length ? x.help(l) : melding('Ik hoorde niets. Probeer het nog eens, of typ je vraag.'); if (!l.length) melding('Dat verstond ik niet. Probeer het nog eens.'); else navigator.vibrate?.(20); return l[0] || '';
   }
   const viaApp = () => new Promise((ok, mis) => { wacht = { klaar: ok }; window.spraakKlaar = l => { delete window.spraakKlaar; if (typeof l === 'string') mis(new Error(l)); else ok(l); }; A.luister(navigator.onLine); });
   const viaWeb = () => new Promise((ok, mis) => {
@@ -213,10 +220,10 @@ export function maakSpraak(x) {
     try { r.start(); } catch (e) { eind(() => mis(e)); }
   });
   function stop() { const w = wacht; wacht = null; beurt++; w?.klaar(null); laagWeg(); }
-  const fout = c => melding({ network: 'Praten werkt alleen met internet. Typ het even.', 'not-allowed': 'De kaart mag je microfoon niet gebruiken. Zet dat aan bij de instellingen van je browser.', 'service-not-allowed': 'Spraak werkt hier niet. Open de kaart in Safari of Chrome zelf, niet vanaf je beginscherm.', 'audio-capture': 'Er is geen microfoon gevonden.', geen: 'Op deze telefoon staat geen spraakherkenning.', 'language-not-supported': 'Je telefoon verstaat hier geen Nederlands.' }[c] || 'Luisteren lukte niet. Probeer het nog eens.', 'Typ het', () => $('#zoeker').hidden && doe('zoek'), 7000);
+  const fout = (c, typ = true) => melding({ network: 'Praten werkt alleen met internet. Typ het even.', 'not-allowed': 'De kaart mag je microfoon niet gebruiken. Zet dat aan bij de instellingen van je browser.', 'service-not-allowed': 'Spraak werkt hier niet. Open de kaart in Safari of Chrome zelf, niet vanaf je beginscherm.', 'audio-capture': 'Er is geen microfoon gevonden.', geen: 'Op deze telefoon staat geen spraakherkenning.', 'language-not-supported': 'Je telefoon verstaat hier geen Nederlands.' }[c] || 'Luisteren lukte niet. Probeer het nog eens.', typ && 'Typ het', () => help ? $('#hdveld')?.focus() : $('#zoeker').hidden && doe('zoek'), 7000);
   function laagOp() {
-    laagWeg(); const veld = !$('#zoeker').hidden && S.kies; laag = document.createElement('div'); laag.id = 'praat'; laag.setAttribute('role', 'dialog'); laag.setAttribute('aria-label', 'Zeg waar je heen wilt');
-    laag.innerHTML = `<div class="kaartje"><b>${veld ? 'Zeg de naam' : 'Zeg waar je heen wilt'}</b><p class="hoor" aria-live="polite"></p><i class="golf">${icoon('mic')}</i><p class="vb">${veld ? 'Bijvoorbeeld: Linga, of Les Crosets' : 'Bijvoorbeeld: naar Linga, dichtstbijzijnde wc, een lange brede blauwe piste, naar huis'}</p><button class="k" data-do="praatstop">Stop</button><small>Spraakherkenning van Google of Apple. Je stem kan naar hen gaan.</small></div>`;
+    laagWeg(); const veld = !$('#zoeker').hidden && S.kies; laag = document.createElement('div'); laag.id = 'praat'; laag.setAttribute('role', 'dialog'); laag.setAttribute('aria-label', help ? 'Stel je vraag' : kopje?.[0] || 'Zeg waar je heen wilt');
+    laag.innerHTML = `<div class="kaartje"><b>${help ? 'Stel je vraag' : kopje ? esc(kopje[0]) : veld ? 'Zeg de naam' : 'Zeg waar je heen wilt'}</b><p class="hoor" aria-live="polite"></p><i class="golf">${icoon('mic')}</i><p class="vb">${help ? 'Bijvoorbeeld: waar zie ik hoe vaak ik viel' : kopje ? esc(kopje[1]) : veld ? 'Bijvoorbeeld: Linga, of Les Crosets' : 'Bijvoorbeeld: naar Linga, dichtstbijzijnde wc, een lange brede blauwe piste, naar huis'}</p><button class="k" data-do="praatstop">Stop</button><small>Spraakherkenning van Google of Apple. Je stem kan naar hen gaan.</small></div>`;
     laag.onclick = e => { if (e.target === laag) stop(); }; document.body.append(laag);
   }
   const laagWeg = () => { laag?.remove(); laag = null; };
@@ -298,5 +305,5 @@ export function maakSpraak(x) {
   }
   function noodBeeld() { let n = 0; const k = () => { if (S.gps) return doe('mijnplek'); if (++n < 30) setTimeout(k, 500); }; k(); }
 
-  return { kan, zeg, DOE: { praat, praatstop: stop, praatkies: i => { const q = keuze?.keuze[+i]; if (q) voer({ ...keuze, zeker: q }); } } };
+  return { kan, zeg, hoor, DOE: { praat, praatstop: stop, praatkies: i => { const q = keuze?.keuze[+i]; if (q) voer({ ...keuze, zeker: q }); } } };
 }

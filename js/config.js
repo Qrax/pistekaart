@@ -12,6 +12,10 @@ export const BASIS = APP || !hier ? SITE : hier.origin + hier.pathname;
 // De groepsserver. Bij testen op je eigen machine is dat test/server_groep.mjs.
 export const GROEP = hier?.hostname === '127.0.0.1' ? 'http://127.0.0.1:8932' : 'https://groep.koelman.dev';
 
+// De Worker die een vraag aan Harry door Claude laat beantwoorden (server/hulp), zonder schuine streep erachter. Leeg = uit: niemand ziet er iets van en Harry antwoordt zelf.
+// Vul je hem in, draai dan 07_inpakken.py: die zet het adres ook bij wat de pagina mag.
+export const HULP = '';
+
 // Mag iedereen zelf een groep maken? Zelfde stand als MAKEN bij de groepsserver.
 export const MAKEN = true;
 

@@ -8,7 +8,8 @@ import { G } from './groep.js';
 import { hoe } from './meldingen.js';
 import { themaKeuze, kiesThema } from './thema.js';
 import { GB, GEBIEDEN } from './gebied.js';
-export const NIEUW = 24; // elke update met iets nieuws: een hoger, en hieronder een blokje uit(nummer, [...]) erbij
+import { feedbackRij } from './feedbackscherm.js';
+export const NIEUW = 25; // elke update met iets nieuws: een hoger, en hieronder een blokje uit(nummer, [...]) erbij
 
 export function maakNieuw(x) {
   const { $, D, S, F, toon, vak, icoon, doe, wacht } = x, el = $('#tour'); let i = -1, terug = null;
@@ -27,7 +28,10 @@ export function maakNieuw(x) {
   const linga = async s => { doe('open:p:' + piste().id); await wacht(500); document.querySelector(s)?.scrollIntoView({ block: 'center' }); };
   // elk onderdeel weet in welke update het kwam. De laatste update staat voorop en daarbinnen het belangrijkste eerst: in die volgorde laat Harry het zien
   const uit = (v, l) => l.map(q => Object.assign(q, { v }));
-  const ALLES = [...uit(24, [
+  const ALLES = [...uit(25, [
+    ['helpdesk', '#0071e3', 'Vraag het Harry', 'Tik op het vraagteken en stel je vraag over de app, getypt of ingesproken. Hij antwoordt ook zonder internet en laat zien waar het zit.', '#hdveld', () => doe('helpdesk:rond'), () => x.kan('helpdesk')],
+    ['praatje', '#5e5ce6', 'Geef je feedback', 'Werkt er iets niet of heb je een idee? Schrijf het hier op. Zonder internet blijft het staan tot je weer bereik hebt.', '.fb-veld', () => doe('feedback'), () => x.kan('feedback')],
+  ]), ...uit(24, [
     ['zonwolk', '#1f7fd1', 'Al het weer bij elkaar', 'Op de kaart staat hoe koud het is. Tik erop voor het weer per uur en per dag, de zon, de mist, de sneeuw en de webcams.', '.weer, .wr-k', () => doe('weer'), () => x.kan('weer')],
     ['meer', '#0071e3', 'Meer bij de drie puntjes', 'Licht of donker, grotere letters, updates en hulp van Harry staan nu bij elkaar.', '#inhoud [data-do^="thema:"]', () => doe('meer'), () => x.kan('meer')],
     ['zoek', '#1a8f4c', 'Zoek wat je nodig hebt', 'Typ bijvoorbeeld wc, naar huis, bustijden of webcams in de zoekbalk en tik erop. Zeggen tegen de microfoon werkt ook.', '#zoekknop', () => { doe('dicht'); x.overzicht(); }],
@@ -113,7 +117,7 @@ export function maakNieuw(x) {
   const zegt = v => typeof v === 'function' ? v() : v;
   function kaartje(n, s) {
     const r = reeks, nw = r.s === 'nieuw', oud = nw && n >= r.n, m = nw ? r.n : r.l.length, waar = nw ? oud ? 'Zat er al in' : `Nieuw, ${n + 1} van ${m}` : `${r.s === 'ronde' ? 'Handige Harry' : r.t}${m > 1 ? `, ${n + 1} van ${m}` : ''}`, verder = !oud && n + 1 < m;
-    const links = n && !oud ? [`tstap:${n - 1}`, 'Vorige'] : r.s === 'ronde' ? ['tourstop', 'Overslaan'] : r.s === 'onderwerp' ? ['harry', 'Terug'] : ['', 'Vorige'], t = zegt(s.t), extra = !G.sleutel && window.DEMO_CODE && ['Afspreken', 'Meldingen', 'Dag van de groep'].includes(t) ? '<span id="tnaam"> Tik eerst op je naam.</span>' : t === 'Meldingen' && G.sleutel && window.DEMO_CODE && hoe() === 'niets' ? ' Op dit toestel kan het hier niet.' : '';
+    const links = n && !oud ? [`tstap:${n - 1}`, 'Vorige'] : r.s === 'ronde' ? ['tourstop', 'Overslaan'] : r.s === 'onderwerp' ? [r.terug || 'harry', 'Terug'] : ['', 'Vorige'], t = zegt(s.t), extra = !G.sleutel && window.DEMO_CODE && ['Afspreken', 'Meldingen', 'Dag van de groep'].includes(t) ? '<span id="tnaam"> Tik eerst op je naam.</span>' : t === 'Meldingen' && G.sleutel && window.DEMO_CODE && hoe() === 'niets' ? ' Op dit toestel kan het hier niet.' : '';
     el.innerHTML = `<div class="tk"><span class="hf">${harry(s.h || 'wijst')}</span><div><small>${waar}</small><b>${t}</b></div><button data-do="tourstop" aria-label="Rondleiding stoppen">${icoon('sluit')}</button></div><p>${zegt(s.z)}${extra}</p><div class="tn"><button class="k" data-do="${links[0]}" ${links[0] ? '' : 'disabled'}>${links[1]}</button><button class="k hoofd" data-do="tstap:${oud ? -1 : n + 1}">${verder ? 'Volgende' : 'Klaar'}</button></div>`;
   }
   async function stap(n) {
@@ -140,9 +144,10 @@ export function maakNieuw(x) {
   function toonHarry() {
     if (i >= 0) return stop(false, toonHarry); if (x.bladOp() === 'over') S.terug = { naam: 'Over deze kaart', doe: () => doe('over') }; const l = ONDERWERPEN(K), rij = o => `<button class="rij pijl" data-do="harrydoe:${o.k}"><span class="bord vk" style="--k:${o.c}">${icoon(o.i)}</span><span class="m"><b>${o.t}</b><small>${o.u}</small></span></button>`;
     toon(`<div class="hkop">${harry('zwaait')}<div><h2>Handige Harry</h2><p>Wat wil je doen? Ik laat het je zien.</p></div></div>
+      <div class="groep"><button class="rij pijl" data-do="helpdesk:harry"><span class="bord vk" style="--k:#0a84ff">${icoon('helpdesk')}</span><span class="m"><b>Stel een vraag</b><small>Harry zoekt het antwoord, ook zonder internet</small></span></button></div>
       <div class="kn"><button class="k hoofd" data-do="harryronde">Korte ronde langs alles</button></div>
       ${Object.entries(KOPJES).map(([b, n]) => { const q = l.filter(o => o.bij === b); return q.length ? `<h3 class="kopje">${n}</h3><div class="groep">${q.map(rij).join('')}</div>` : ''; }).join('')}
-      <h3 class="kopje">Verder</h3><div class="groep"><button class="rij pijl" data-do="nieuw"><span class="bord vk" style="--k:#0071e3">${icoon('cadeau')}</span><span class="m"><b>Wat is er nieuw</b><small>Alles wat er pas bij kwam</small></span>${nieuws.stip()}</button>${x.schakel('harrytips', tipsAan(), 'Tips van Harry', { uitleg: 'Hoogstens een per dag, nooit terwijl je dag loopt' })}</div>`, { id: 'harry', vol: true });
+      <h3 class="kopje">Verder</h3><div class="groep"><button class="rij pijl" data-do="nieuw"><span class="bord vk" style="--k:#0071e3">${icoon('cadeau')}</span><span class="m"><b>Wat is er nieuw</b><small>Alles wat er pas bij kwam</small></span>${nieuws.stip()}</button>${x.schakel('harrytips', tipsAan(), 'Tips van Harry', { uitleg: 'Hoogstens een per dag, nooit terwijl je dag loopt' })}${feedbackRij()}</div>`, { id: 'harry', vol: true });
   }
   // het welkom voor wie de kaart voor het eerst opent
   const welkom = () => `<div class="hwel"><div class="hballon"><b>Hoi, ik ben Handige Harry</b><p>Zal ik je laten zien wat de kaart kan? Het zijn zes stapjes.</p></div>${harry('zwaait')}</div><div class="kn twee"><button class="k" data-do="dicht">Ik kijk zelf rond</button><button class="k hoofd" data-do="harryronde">Loop met me mee</button></div>`;
@@ -157,5 +162,5 @@ export function maakNieuw(x) {
   const onderwerp = k => { const o = ONDERWERPEN(K).find(q => q.k === k); if (o) begin({ s: 'onderwerp', ...o }); };
   addEventListener('keydown', e => { if (e.key === 'Escape' && i >= 0 && !document.querySelector('#vraag')) { e.preventDefault(); stop(false); } });
   return { DOE: { nieuw: () => { if (i >= 0) return stop(false, toonNieuw); if (x.bladOp() === 'harry') S.terug = { naam: 'Handige Harry', doe: toonHarry }; toonNieuw(); }, nwkaart: () => nieuws.toon(), nwlaat: () => laatNieuw(nieuws.nieuw()), tour: n => begin(nieuwReeks(), +n), tstap: n => stap(+n), tourstop: () => stop(false), harry: toonHarry, harrydoe: onderwerp, harryronde: () => begin({ s: 'ronde', l: RONDE(K) }), harrytips: () => { bewaar('harrytips', !tipsAan()); toonHarry(); } },
-    bezig: () => i >= 0, stop: () => stop(false), deur, welkom, blad, zeg, nieuws, alles: ALLES };
+    bezig: () => i >= 0, stop: f => stop(false, f), laat: begin, K, deur, welkom, blad, zeg, nieuws, alles: ALLES };
 }

@@ -18,6 +18,7 @@ import { BIJNAAM, maakSpraak, zonVraag, vandaagVraag } from './spraak.js';
 import { maakDeelDag } from './deeldag.js';
 import { maakSneeuw } from './sneeuwscherm.js';
 import { maakSterren } from './sterrenscherm.js';
+import { maakFeedback, blad as fbBlad } from './feedbackscherm.js';
 import { maakGroepsdag } from './groepsdag.js';
 import { maakReis } from './reis.js';
 import { maakVallen } from './valscherm.js';
@@ -46,6 +47,7 @@ import { maakWeer } from './weerscherm.js';
 import { maakBuslijnen } from './buslijnscherm.js';
 import { maakCams } from './camkaart.js';
 import { maakFuncties } from './functies.js';
+import { aiKiesbaar, aiStand, vraagHarry, zetAi, zetVraag } from './vraagai.js';
 import { Gaten, maakWakker, maakZak, gemistTekst, minuten, schermTekst, uitleg } from './zakstand.js';
 import { welkeDag } from './vandaag.js';
 import { tekenStappen, busMerken, maakPunten, routeBijDag, routeStap, zetKeuze } from './routebeeld.js';
@@ -119,6 +121,8 @@ function vraag(titel, tekst, { invoer, ok = 'OK', nee = 'Annuleer', gevaar, soor
   });
 }
 
+zetVraag(vraag);
+
 // ---------- blad: komt van onderen, half of helemaal open, en volgt je vinger
 const blad = $('#blad'), inhoud = $('#inhoud');
 let bladOp = null;
@@ -151,7 +155,7 @@ function toon(html, o = {}) {
   const zelfde = B.open && !!o.id && bladOp === o.id, sc = inhoud.scrollTop, was = new Map(), glij = zelfde ? [...inhoud.querySelectorAll('.seg > i')].map(e => e.style.getPropertyValue('--n')) : [];
   if (zelfde) inhoud.querySelectorAll('[aria-pressed]').forEach(e => was.set(e.dataset.do, e.getAttribute('aria-pressed')));
   if (S.wijs) { S.wijs = null; naThuis(); $('#melding').hidden = true; } // er gaat een blad open, dus je wijst niets meer aan
-  if (o.id !== bladOp) S.vorig = B.open ? bladOp : null; if (o.id !== 'buslijn' && o.id !== 'bushalte') buslijnen?.weg(); if (o.id !== 'rondje') rondjes?.weg();
+  fbBlad(bladOp, o.id); if (o.id !== bladOp) S.vorig = B.open ? bladOp : null; if (o.id !== 'buslijn' && o.id !== 'bushalte') buslijnen?.weg(); if (o.id !== 'rondje') rondjes?.weg();
   if (bladOp === 'meer' && meer.van(o.id)) S.terug = { naam: 'Meer', doe: () => DOE.meer() }; else if (bladOp === 'filter' && o.id === 'meer') S.terug = { naam: 'Kaartlagen', doe: toonFilter };
   if (S.terug) { if (!S.terug.id) S.terug.id = o.id; else if (S.terug.id !== o.id) { const t = S.terug; S.terug = null; if (t.lijn && t.lijn === S.res && o.id !== 'plan') planLijnWeg(); } }
   inhoud.innerHTML = `<div class="bin${zelfde ? '' : ' nieuw'}">${S.terug ? `<button class="terugknop" data-do="terug">${icoon('terug')}${S.terug.naam || (S.terug.tab === 'eten' ? 'Eten' : 'Open')}</button>` : ''}${html}</div>`; bladOp = o.id || null; clearTimeout(B.weg);
@@ -160,9 +164,12 @@ function toon(html, o = {}) {
   inhoud.querySelectorAll('[aria-pressed]').forEach(e => { const n = e.getAttribute('aria-pressed'), w = was.get(e.dataset.do); if (w != null && w !== n) { e.setAttribute('aria-pressed', w); na.push(() => e.setAttribute('aria-pressed', n)); } });
   if (na.length) { inhoud.offsetWidth; na.forEach(f => f()); }
   if (!B.open) { blad.hidden = false; zetBlad(blad.offsetHeight + 40, false); blad.offsetWidth; B.open = true; }
+  if (!zelfde) { const h = $('#bladhulp'), n = HULPBIJ[bladOp]; h.hidden = !n; h.setAttribute('aria-label', 'Hulp bij ' + n); blad.classList.toggle('met-hulp', !!n); }
   if (!zelfde) B.laag = false; if (!zelfde) B.vol = !!o.vol && !nieuw?.bezig(); /* in de rondleiding meteen half: het kaartje staat erboven */ if (!zelfde) nieuw?.blad(bladOp); dagModus(bladOp === 'dag' || bladOp === 'valbij');
   if (!(B.sleep && zelfde)) schik(); /* vernieuwt het blad onder je vinger, dan blijft het waar je het vasthoudt */ inhoud.scrollTop = zelfde ? sc : 0; maatKijk.disconnect(); maatKijk.observe(inhoud.firstElementChild); geschiedenis();
 }
+// op deze bladen staat naast het kruisje een vraagteken
+const HULPBIJ = { route: 'Route', plannen: 'Route', plan: 'je plan', dag: 'Mijn dag', dagen: 'Alle dagen', open: 'Open', sneeuw: 'Sneeuw en weer', weer: 'Weer', eten: 'Eten', filter: 'Kaartlagen', groep: 'Groep', vandaag: 'Vandaag', meer: 'Meer' };
 // het deel van een lange lijst dat je bij het openen niet ziet, komt erbij zodra het blad in beeld is: het openen zelf blijft dan vlot
 const naBeeld = f => requestAnimationFrame(() => setTimeout(f));
 const planLijnWeg = () => { S.res = null; tekenStappen(map, D, []); document.body.classList.remove('heeft-route'); };
@@ -173,7 +180,7 @@ function evenKijken() {
 }
 function sluit(naarKaart = true) {
   if (S.terug?.lijn && S.terug.lijn === S.res || !S.onder && !nieuw?.bezig() && document.body.classList.contains('heeft-route')) planLijnWeg(); S.terug = null; // geen route zonder blad of balk: dan bleef de kaart lichter en kon je hem niet weghalen
-  if (B.open) { B.open = false; B.vol = B.laag = false; bladOp = null; schik(); B.weg = setTimeout(() => { blad.hidden = true; }, smal() ? 450 : 0); }
+  fbBlad(bladOp); if (B.open) { B.open = false; B.vol = B.laag = false; bladOp = null; schik(); B.weg = setTimeout(() => { blad.hidden = true; }, smal() ? 450 : 0); }
   zetKeuze(map, []); map.getSource('spoor').setData(fc([])); buslijnen?.weg(); dagModus(false);
   if (naarKaart) tabAan('kaart');
 }
@@ -1026,6 +1033,9 @@ const DOE = {
   opslaan: () => { S.vol = false; S.laad = 0; poging = 0; bewaar('vol', null); offline(); overVers(); },
   instal: async () => { instal?.prompt(); await instal?.userChoice; instal = null; toonOver(); },
 };
+// de helpdesk van Harry: pas laden als iemand hem opent
+let help = null; const helpdesk = async (f, a) => { try { help ||= import('./helpscherm.js').then(m => { const h = m.maakHelpscherm({ $, D, S, GB, net: () => net, toon, melding, icoon, schakel, deel, bladOp: () => bladOp, toonDag, toonPlan: () => samen.toonPlan(false), kan: n => !!(DOE[n] || samen?.DOE[n] || nieuw?.DOE[n] || gebieden?.DOE[n]), doe: d => { const [n, ...r] = d.split(':'); return (DOE[n] || samen.DOE[n] || gebieden.DOE[n])?.(...r); }, tour: () => !!nieuw?.bezig(), tourStop: f => nieuw.stop(f), laat: r => nieuw.laat(r), K: () => nieuw.K, ai: { vraagHarry, aiStand, aiKiesbaar, zetAi } }); Object.assign(DOE, h.DOE); return h; }); return (await help)[f](a); } catch (e) { console.warn('helpdesk', e); help = null; melding('De helpdesk opent nu niet. Sluit de kaart en open hem opnieuw.'); } };
+DOE.helpdesk = van => helpdesk('open', van === 'blad' ? bladOp : van || '');
 // de terugknop van Android: sluit wat open staat; false betekent dat er niets meer te sluiten was
 let wacht_ = false; // er staat een stap in de geschiedenis die een open blad voorstelt
 const ietsOpen = () => B.open || andersOpen(), andersOpen = () => zak?.aan() || !!fotos?.open() || !!S.wijs || zon?.aan() || mist?.aan() || !!S.speelStop || !$('#zoeker').hidden || !!$('#vraag') || !!S.kijkt || !!nieuw?.bezig();
@@ -1087,7 +1097,7 @@ function opKaart() {
     window.kaartTest = { map, D, S, R, Spoor, huisCheck, stand, net, toonPiste, toonLift, toonPlek, DOE };
     routemeld = maakRoutemeld({ D, S, SOORTNAAM, stand, routeModus, schakel, melding, zak: () => !!zak?.aan(), stapteken: s => s.pauze ? vak('klok') : s.s === SOORT.LIFT ? vak(D.liften[s.ref].soort) : s.s === SOORT.PISTE ? bord(s.piste ? kleurVan(s.piste) : typeof s.ref === 'number' ? kleurVan(D.pd.pistes[s.ref]) : 'geen') : vak(s.s === SOORT.BUS ? 'bus' : 'lopen'), vers: () => { if (bladOp === 'route') toonRoute(false, false); else if (bladOp === 'plan') samen.toonPlan(false); } }); Object.assign(DOE, routemeld.DOE);
     samen = maakSamen({ TEGEL, $, D, S, R, map, net, stand, toon, sluit, tabAan, melding, vraag, openZoek, merk, pas, midden, seg, schakel, knopA, tip, leegte, bord, vak, kop, maat, plek, kleurVan, pnaam, SOORTNAAM, dagNaam, kmu, deel, startGps, zetHalf, tekenRoute, toonRoute, zetRoute, routeModus, opties, herstelFav, volgUit, routeKlein: () => onderweg.klein(), routemeld, sneeuw: () => sneeuw.wens, mist: () => mist, bladOp: () => bladOp, kan: d => !!DOE[d] });
-    Object.assign(DOE, maakSpraak({ $, D, S, R, net, stand, mist: () => mist, index: () => index, toon, melding, vraag, merk, startGps, zetRoute, plek, opties, routeModus, avond, herkomst, PLEKNAAM, wens: t => wens.zegWens(t), functie: (l, r) => functies?.hoort(l, r), zon: () => zon, vandaag: morgen => vandaag.zin(morgen), ga: (p, e) => wens.ga(p, e), bladOp: () => bladOp, teken: q => q.t === 'p' ? bord(kleurVan(D.pd.pistes[q.id])) : vak(q.t === 'l' ? D.liften[q.id].soort : q.t === 'e' || q.c === 'plaats' ? 'punt' : ['top', 'col'].includes(q.c) ? 'berg' : q.c), doe: d => { const [a, ...r] = d.split(':'); return (DOE[a] || samen.DOE[a])?.(...r); } }).DOE);
+    const spraak = maakSpraak({ $, D, S, R, net, stand, mist: () => mist, index: () => index, toon, melding, vraag, merk, startGps, zetRoute, plek, opties, routeModus, avond, herkomst, PLEKNAAM, wens: t => wens.zegWens(t), functie: (l, r) => functies?.hoort(l, r), help: l => helpdesk('hoort', l), zon: () => zon, vandaag: morgen => vandaag.zin(morgen), ga: (p, e) => wens.ga(p, e), bladOp: () => bladOp, teken: q => q.t === 'p' ? bord(kleurVan(D.pd.pistes[q.id])) : vak(q.t === 'l' ? D.liften[q.id].soort : q.t === 'e' || q.c === 'plaats' ? 'punt' : ['top', 'col'].includes(q.c) ? 'berg' : q.c), doe: d => { const [a, ...r] = d.split(':'); return (DOE[a] || samen.DOE[a])?.(...r); } }); Object.assign(DOE, spraak.DOE); Object.assign(DOE, maakFeedback({ $, D, S, toon, tabAan, seg, melding, vraag, deel, hoor: () => spraak.hoor, bladOp: () => bladOp, naamPiste: pnaam, doe: d => DOE[d]?.() }).DOE);
     deelDag = maakDeelDag({ $, map, Spoor, toon, seg, icoon, melding, geefBestand, dagNaam, kmu, TEMPO, bladOp: () => bladOp, fotos: () => fotos }); Object.assign(DOE, deelDag.DOE);
     let begonnen; const begin = new Promise(ok => { begonnen = ok; }); /* de kaart staat in beeld */ sneeuw = maakSneeuw({ begin, $, D, S, F, map, stand, melding, schakel, pnaam, avond, bladOp: () => bladOp, fc, punt, toonFilter }); Object.assign(DOE, sneeuw.DOE);
     gebieden = maakGebieden({ S, toon, tip, melding, vraag, icoon, haalPak, bladOp: () => bladOp, spoorAan: () => spoorAan(), spoorStop: () => spoorZet(false) });
