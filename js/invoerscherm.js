@@ -5,6 +5,7 @@ import { GB, GEBIEDEN, dagMerk, dagErbij, dagElders, dagInGebied, gebiedVan, inK
 import { markeer } from './groep.js';
 import { leesOpnames, perDag, vulAan, eigenPunten, hunDag, klokVan, schuifOp, FOUT, Leesfout } from './invoer.js';
 import { leesPunten } from './dag.js';
+import { REKEN } from './topsnel.js';
 
 const HOE = [ // stappen uit de eigen hulppagina's van de apps, nagekeken op 28 december 2026
   ['Slopes', 'dag', '#0a84ff', 'Op je telefoon', ['Open de dag in het <b>Logbook</b> en tik op de drie puntjes.', 'Kies <b>Export As</b> en dan <b>Slopes File</b>. Bewaar het bestand.', 'Een <b>GPX File</b> mag ook, maar daar zitten de cijfers van Slopes zelf niet in.']],
@@ -58,13 +59,13 @@ export function maakInvoer(x) {
     const o = d.los.find(o => hunDag(o.ritten)) || d.los[0], hun = hunDag(o.ritten), t = spoorTekst(d.dag), eigen = eigenPunten(t).filter(q => inKader([q[1], q[2]])), a = eigen.length > 20 ? await cijfersVan(eigen) : null, b = hun || (a ? await cijfersVan(o.p) : null); if (!b) return null;
     // liep de ene app langer dan de andere, dan ook de tijd dat ze allebei liepen
     let samen = null; if (a && (Math.abs(a.van - b.van) > 600 || Math.abs(a.tot - b.tot) > 600)) { const van = Math.max(a.van, b.van) - 120, tot = Math.min(a.tot, b.tot) + 120, in_ = l => l.filter(q => q[0] >= van && q[0] <= tot), l = [await cijfersVan(in_(eigen)), hun ? hunDag(o.ritten.filter(r => r.t0 >= van && r.t1 <= tot)) : await cijfersVan(in_(o.p))]; if (l[0]?.af && l[1]?.af) samen = l.map(({ af, daal, m }) => ({ af, daal, m })); }
-    const oud = haal('dagbron', {})[d.dag]; return { app: o.app, hun: !!hun, zelf: !!a, a: a || await cijfersVan(o.p), b, ...(samen && { samen }), ...(a && oud?.a.includes(o.app) && !leesPunten(t).some(q => q[6]) && { vol: true }) };
+    const oud = haal('dagbron', {})[d.dag]; return { r: REKEN, app: o.app, hun: !!hun, zelf: !!a, a: a || await cijfersVan(o.p), b, ...(samen && { samen }), ...(a && oud?.a.includes(o.app) && !leesPunten(t).some(q => q[6]) && { vol: true }) };
   }
   const kort = l => Object.fromEntries(Object.entries(l).sort().slice(-60)), zetNaast = (l, d) => { const o = l[d.dag]; if (d.naast?.a && !(o?.hun && !d.naast.hun && o.app === d.naast.app)) l[d.dag] = d.naast; };
   const km = m => (m / 1000).toFixed(1).replace('.', ',') + ' km', WAAROM = n => n.hun ? [
     ['Gereden', `${n.app} telt elke slinger en de helling mee. Mijn dag meet in stappen van 25 meter over de kaart en komt vaak 5 tot 10 procent lager uit.`],
     ['Omlaag', `${n.app} neemt per afdaling het hoogste en het laagste punt, met de hoogte die je telefoon meet. Mijn dag haalt de hoogte uit de kaart.`],
-    ['Topsnelheid', `Mijn dag telt een snelheid pas na drie goede metingen op rij. Een korte uitschieter telt in ${n.app} vaker mee.`],
+    ['Topsnelheid', `Mijn dag telt een piek alleen als de meting ervoor of erna er dicht bij zit en de afstand ook klopt. Een uitschieter na slechte ontvangst telt in ${n.app} soms wel mee.`],
     ['Afdalingen en liften', 'Een lange stop of een stukje omhoog is in de ene app een nieuwe afdaling en in de andere niet.'],
   ] : [
     ['Zelfde telling', 'De kaart telt allebei de opnames op dezelfde manier. Het verschil zit dus in de metingen: elke app meet op andere momenten en niet overal is de ontvangst goed.'],
@@ -114,7 +115,12 @@ export function maakInvoer(x) {
     const b = []; for (const q of l) try { const r = await fetch('invoer/' + q.nr, { cache: 'no-store' }); if (r.ok) b.push({ naam: q.naam, blob: await r.blob() }); } catch { /* al weg */ } brug.invoerKlaar(); if (b.length) lees(b); else melding('Dat bestand kon ik niet openen.');
   }
   if (brug?.invoerLijst) { window.appInvoer = () => uitAndroid(true); }
+  // de telling van Mijn dag werd beter (REKEN): dan ook ons getal naast de andere app. Hun eigen cijfers veranderen niet; telden wij de punten van die app zelf, dan zijn die weg en laten we allebei staan
+  let versB = null; async function versNaast(d) {
+    const n = haal('naast', {})[d]; if (!n?.a || !n.hun || n.r === REKEN || versB === d) return false; versB = d;
+    try { const t = spoorTekst(d), l = (n.zelf ? eigenPunten(t) : leesPunten(t)).filter(q => inKader([q[1], q[2]])), a = l.length > 20 ? await cijfersVan(l) : null, nu = haal('naast', {}); if (!nu[d]) return false; nu[d] = { ...nu[d], r: REKEN, ...(a && { a: { ...nu[d].a, top: a.top } }) }; bewaar('naast', nu); return !!a && a.top !== n.a.top; } finally { versB = null; }
+  }
   const bronTekst = d => { const b = haal('dagbron', {})[d]; return b ? `${b.d ? 'Aangevuld met' : 'Ingelezen uit'} ${esc(en(b.a))}.` : ''; };
-  return { DOE: { invoer: toonInvoer, invoerkies: kiesBestand, invoerja: zetErbij, invoerklok: v => { if (!ruw) return; ruw.keuze = +v ? 1 : 0; reken(++bezig); } }, naast: d => dagInGebied(d) ? naastHtml(haal('naast', {})[d]) : '', lees, uitAndroid: () => uitAndroid(), bronTekst, wis: d => { const b = haal('dagbron', {}); if (b[d]) { delete b[d]; bewaar('dagbron', b); } const l = haal('naast', {}); if (l[d]) { delete l[d]; bewaar('naast', l); } },
+  return { DOE: { invoer: toonInvoer, invoerkies: kiesBestand, invoerja: zetErbij, invoerklok: v => { if (!ruw) return; ruw.keuze = +v ? 1 : 0; reken(++bezig); } }, naast: d => dagInGebied(d) ? naastHtml(haal('naast', {})[d]) : '', lees, uitAndroid: () => uitAndroid(), bronTekst, versNaast, wis: d => { const b = haal('dagbron', {}); if (b[d]) { delete b[d]; bewaar('dagbron', b); } const l = haal('naast', {}); if (l[d]) { delete l[d]; bewaar('naast', l); } },
     rij: () => `<div class="groep"><button class="rij pijl" data-do="invoer"><span class="bord vk" style="--k:#0a84ff">${icoon('offline')}</span><span class="m"><b>Uit een andere app</b><small>Slopes, Strava, Garmin, Ski Tracks of Apple Watch</small></span></button></div>` };
 }

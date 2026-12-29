@@ -1,8 +1,10 @@
 // Mijn dag: maakt van losse gps-punten afdalingen en liften. Zonder scherm of kaart, dus te testen in node.
 import { afstand, TEMPO } from './route.js';
+import { topVan, snelheden, VAAG } from './topsnel.js';
+import { wachtrij } from './lifttijd.js';
 
 const MAXFOUT = 40, DREMPEL = 30, CEL = .003;
-export const VAAG = 20; // meter
+export { VAAG };
 
 // regel uit het logboek van de app: seconden,lengte,breedte,nauwkeurigheid,snelheid,hoogte
 export const leesPunten = t => (t || '').split('\n').map(r => r.split(',').map(Number)).filter(r => r.length >= 6 && r.every(Number.isFinite));
@@ -63,10 +65,9 @@ export function* verwerkStap(p, h, D, zp = new Zoeker(D.pd.wegen.map(w => ({ id:
   const g = h.map((_, i) => { let s = 0, c = 0; for (let j = i; j >= 0 && p[i][0] - p[j][0] <= 8; j--) if (h[j] != null) { s += h[j]; c++; } for (let j = i + 1; j < n && p[j][0] - p[i][0] <= 8; j++) if (h[j] != null) { s += h[j]; c++; } return c ? s / c : NaN; });
   for (let i = 0; i < n; i++) if (Number.isNaN(g[i])) g[i] = i ? g[i - 1] : g.find(x => !Number.isNaN(x)) ?? 0;
   const d = p.map((q, i) => i ? afstand([p[i - 1][1], p[i - 1][2]], [q[1], q[2]]) : 0);
-  const v = p.map((q, i) => q[4] > 0 ? q[4] : i ? d[i] / (q[0] - p[i - 1][0]) : 0);
-  // topsnelheid moet drie metingen achter elkaar gehaald zijn, een losse uitschieter telt niet
+  const v = snelheden(p, d);
   // zonder ontvangst schat Android je plek en snelheid (op 21 meter, steeds dezelfde snelheid): dat is geen topsnelheid, tenzij de hele dag zo vaag is
-  const vaag = p.filter(q => q[3] <= VAAG).length > n / 3 ? p.map(q => q[3] > VAAG) : [], vast = i => vaag[i - 1] || vaag[i] || vaag[i + 1] ? 0 : Math.min(v[i], v[i - 1] ?? 0, v[i + 1] ?? 0);
+  const zacht = p.filter(q => q[3] <= VAAG).length <= n / 3;
   // 1. liftritten: een aaneengesloten stuk vlak langs de kabel, in een richting, over bijna de hele lengte
   const ritten = [], open = new Map(), klaar = (id, x) => {
     open.delete(id); const l = D.liften[id], ver = Math.abs(x.s1 - x.s0) / Math.max(1, l.len), neer = x.s1 < x.s0, dt = p[x.b][0] - p[x.a][0], tempo = dt / Math.max(30, l.min * 60);
@@ -94,9 +95,9 @@ export function* verwerkStap(p, h, D, zp = new Zoeker(D.pd.wegen.map(w => ({ id:
   const vrij = (van, tot) => { if (tot - van > 3) for (const [a, b] of stukken(g.slice(van, tot + 1))) stuk(van + a, van + b); };
   const stuk = (a, b) => {
     if (g[b] > g[a]) { delen.push({ soort: 'op', a, b, t0: p[a][0], t1: p[b][0], h0: Math.round(g[a]), h1: Math.round(g[b]) }); return; }
-    let m = 0, top = 0, sec = 0, w = a, echt = 0, stil = 0; const per = new Map();
+    let m = 0, sec = 0, w = a, echt = 0, stil = 0; const per = new Map();
     for (let i = a + 1; i <= b; i++) {
-      const dt = p[i][0] - p[i - 1][0]; if (d[i] / dt > .7 && dt < 60) { sec += dt; echt += dt; stil = 0; } else { stil += dt; if (stil <= 180) echt += dt; } if (i > a + 1 && i < b) top = Math.max(top, vast(i));
+      const dt = p[i][0] - p[i - 1][0]; if (d[i] / dt > .7 && dt < 60) { sec += dt; echt += dt; stil = 0; } else { stil += dt; if (stil <= 180) echt += dt; }
       const e = afstand([p[w][1], p[w][2]], [p[i][1], p[i][2]]); if (e < 25 && i < b) continue; w = i; m += e; // stappen van 25 m, anders telt gps-ruis mee
       let beste = null; for (const [id, q] of zp.bij([p[i][1], p[i][2]], 35)) if (!beste || q.d < beste.d) beste = { id, d: q.d };
       if (beste) per.set(beste.id, (per.get(beste.id) || 0) + e);
@@ -105,13 +106,14 @@ export function* verwerkStap(p, h, D, zp = new Zoeker(D.pd.wegen.map(w => ({ id:
     for (const id of pistes) gereden.set(id, true);
     // hoe lang de standaard hierover doet, om je eigen tempo uit te halen; alleen als het echt over pistes ging
     const op = [...per.values()].reduce((q, x) => q + x, 0); if (op > 300 && op > m * .7) { tp[0] += echt; tp[1] += [...per].reduce((q, [id, x]) => q + x / (TEMPO[D.pd.pistes[id].kleur] || 3.5), 0) * m / op; }
-    delen.push({ soort: 'af', a, b, t0: p[a][0], t1: p[b][0], h0: Math.round(g[a]), h1: Math.round(g[b]), m: Math.round(m), top, sec, pistes });
+    const t = topVan(p, { v, d, g, van: a + 2, tot: b - 1, zacht }); // waar en hoe hij gemeten is laat topscherm.js zien
+    delen.push({ soort: 'af', a, b, t0: p[a][0], t1: p[b][0], h0: Math.round(g[a]), h1: Math.round(g[b]), m: Math.round(m), top: t.v, ti: t.i, hel: t.hel || 0, sec, pistes });
   };
   let vanaf = 0;
   for (const r of kabels) { vrij(vanaf, r.a); yield; delen.push({ soort: 'lift', lift: r.id, neer: r.neer, a: r.a, b: r.b, t0: p[r.a][0], t1: p[r.b][0], h0: Math.round(g[r.a]), h1: Math.round(g[r.b]) }); vanaf = r.b; }
   vrij(vanaf, n - 1);
   const af = delen.filter(x => x.soort === 'af');
-  // wachten bij de lift: hoe lang je vlak voor vertrek binnen 70 meter van het instappunt was
-  const rij = kabels.map(r => { const c = D.liften[r.id].c, q = r.neer ? c.at(-1) : c[0]; let i = r.a; while (i > 0 && p[r.a][0] - p[i - 1][0] < 2400 && afstand([p[i - 1][1], p[i - 1][2]], q) < 70) i--; return p[r.a][0] - p[i][0]; });
+  // wachten bij de lift: hoe lang je vlak voor vertrek in de rij stond, null als dat niet te zeggen is
+  const rij = kabels.map(r => { const c = D.liften[r.id].c, q = r.neer ? c.at(-1) : c[0]; return wachtrij(p, r.a, q); });
   return { delen, afdalingen: af.length, liften: delen.filter(x => x.soort === 'lift').length, daal: af.reduce((s, x) => s + x.h0 - x.h1, 0), m: af.reduce((s, x) => s + x.m, 0), top: Math.max(0, ...af.map(x => x.top)), sec: af.reduce((s, x) => s + x.sec, 0), pistes: [...gereden.keys()], van: p[0][0], tot: p.at(-1)[0], tp: tp.map(Math.round), wachten: rij };
 }

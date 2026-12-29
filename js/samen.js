@@ -15,6 +15,7 @@ import { GB, LINK, inKader, gebiedVan } from './gebied.js';
 import { zetKeuze, tekenStappen, stopMerken, busMerken, LIFTKLEUR } from './routebeeld.js';
 import { voortgang } from './onderweg.js';
 import { planStukken } from './routemeld.js';
+import { liftZin, wachtTekst } from './lifttijd.js';
 
 const { G } = groep, LAATST = [GB.laatste_dag].find(d => d >= dag(new Date())) || dag(new Date(Date.now() + 7 * 864e5)), KEUZE = { rustig: 1.4, normaal: 1, vlot: .75 };
 const LIDKLEUR = ['#b45309', '#7c3aed', '#0f766e', '#be185d', '#1d4ed8', '#15803d', '#b91c1c', '#475569'];
@@ -28,14 +29,14 @@ export function maakSamen(x) {
   let P = null, los_ = null, open = -1, sp = null, L = haal('loop', null), live = null; if (L?.dag !== vandaag()) L = null;
 
   // ---------- tempo: vast gekozen, of uit je bijgehouden dagen
-  const eigen = () => tempoUit(Object.values(haal('dagsom', {})));
+  const eigen = () => { const lw = haal('liftwacht', {}); return tempoUit(Object.entries(haal('dagsom', {})).sort((a, b) => a[0] < b[0] ? -1 : 1).map(([d, q]) => ({ ...q, rij: !q.g || q.g === GB.id ? lw[d] : null }))); };
   function tempoVoor(leden = []) {
     if (KEUZE[R.tempo]) return { tempo: KEUZE[R.tempo], bron: 'keuze' };
-    const l = leden.map(m => ({ n: m.id === G.ik?.id ? 'je eigen' : m.naam, tempo: m.id === G.ik?.id ? eigen()?.tempo ?? m.tempo : m.tempo, wacht: m.wacht })).filter(m => m.tempo); const e = eigen(); if (e && !l.some(m => m.n === 'je eigen') && !leden.length) l.push({ n: 'je eigen', ...e });
-    if (!l.length) return { tempo: 1, bron: 'geen' }; const traag = l.reduce((a, b) => b.tempo > a.tempo ? b : a), w = l.map(m => m.wacht).filter(Boolean); return { tempo: traag.tempo, ...(w.length ? { wacht: Math.max(...w) } : {}), bron: traag.n, aantal: l.length };
+    const l = leden.map(m => ({ n: m.id === G.ik?.id ? 'je eigen' : m.naam, tempo: m.id === G.ik?.id ? eigen()?.tempo ?? m.tempo : m.tempo, wacht: m.id === G.ik?.id ? eigen()?.wacht ?? m.wacht : m.wacht })).filter(m => m.tempo); const e = eigen(); if (e && !l.some(m => m.n === 'je eigen') && !leden.length) l.push({ n: 'je eigen', ...e });
+    if (!l.length) return { tempo: 1, bron: 'geen' }; const traag = l.reduce((a, b) => b.tempo > a.tempo ? b : a), w = l.map(m => m.wacht).filter(Boolean).sort((a, b) => a - b); /* samen sta je in dezelfde rij: het midden, niet de langste */ return { tempo: traag.tempo, ...(w.length ? { wacht: w[(w.length - 1) >> 1], wachtVan: leden.length ? 'groep' : 'jij' } : {}), ...(e?.wachtLift ? { wachtLift: e.wachtLift, wachtN: e.wachtN } : {}), bron: traag.n, aantal: l.length };
   }
   const tempoSeg = () => seg([['tempo:eigen', 'Eigen', !KEUZE[R.tempo]], ['tempo:rustig', 'Rustig', R.tempo === 'rustig'], ['tempo:normaal', 'Normaal', R.tempo === 'normaal'], ['tempo:vlot', 'Vlot', R.tempo === 'vlot']]);
-  const tempoTekst = (t = tempoVoor()) => t.bron === 'keuze' ? 'Tijden zijn een schatting met het tempo dat je koos.' : t.bron === 'geen' ? 'Tijden zijn een schatting. Hou een dag bij met Mijn dag, dan rekent de kaart met je eigen tempo.' : `Tijden komen uit ${t.bron === 'je eigen' ? 'je eigen tempo' : `het tempo van ${esc(t.bron)}, de langzaamste die meegaat`}.`;
+  const tempoTekst = (t = tempoVoor()) => (t.bron === 'keuze' ? 'Tijden zijn een schatting met het tempo dat je koos.' : t.bron === 'geen' ? 'Tijden zijn een schatting. Hou een dag bij met Mijn dag, dan rekent de kaart met je eigen tempo.' : `Tijden komen uit ${t.bron === 'je eigen' ? 'je eigen tempo' : `het tempo van ${esc(t.bron)}, de langzaamste die meegaat`}.`) + ' ' + wachtTekst(t);
 
   // ---------- plan: van opgeslagen stops naar iets waar je mee kunt rekenen
   function los(s) {
@@ -46,7 +47,7 @@ export function maakSamen(x) {
   const leden = p => (p.mee || []).map(i => G.stand?.leden.find(l => l.id === i)).filter(Boolean);
   function opties(p) {
     const modus = p.dag === vandaag() && x.routeModus() === 'nu' ? 'nu' : stand.draaidag ? 'dag' : 'niets', o = x.opties(modus), mee = leden(p), t = tempoVoor(p.groep ? mee : []);
-    return { ...o, dag: p.dag, max: p.max, geenSleep: o.geenSleep || !!p.geenSleep, alleenOpen: modus !== 'niets', bord: R.bord || mee.some(l => l.bord), tempo: t.tempo, wacht: t.wacht, modus, t };
+    return { ...o, dag: p.dag, max: p.max, geenSleep: o.geenSleep || !!p.geenSleep, alleenOpen: modus !== 'niets', bord: R.bord || mee.some(l => l.bord), tempo: t.tempo, wacht: t.wacht, wachtLift: t.wachtLift, modus, t };
   }
   const autoNaam = p => { const l = [...new Set(p.stops.slice(1).filter(s => !s.thuis && s.n !== p.stops[0]?.n).map(s => s.n))]; return l.length ? l.length > 2 ? `${l[0]}, ${l[1]} en meer` : en(l) : 'Dagplan'; };
   const dagen = () => { const l = []; for (let d = new Date(vandaag() + 'T12:00'); dag(d) <= LAATST || !l.length; d = new Date(+d + 864e5)) l.push(dag(d)); return l; };
@@ -56,7 +57,7 @@ export function maakSamen(x) {
   const uur = s => minNaarTijd(Math.round(s / 60)), NB = '\u00a0';
   const vast = n => n.length < 21 && !n.includes(' - ') ? n.replace(/ /g, NB) : n, heel = p => esc(p.stops.reduce((t, s) => s.n ? t.replaceAll(s.n, vast(s.n)) : t, p.naam)); // een korte naam breekt niet middenin af
   // waar de uitkomst van afhangt: zolang dit gelijk blijft hoeft er niets opnieuw gerekend. Nu op de berg telt de tijd ook mee
-  const sleutelVan = (p, o) => JSON.stringify([p.stops, p.dag, p.start, p.max, S.thuis?.ll, o.tempo, o.wacht, o.bord, o.geenSleep, o.geenBus, stand.data?.t, o.modus, o.modus === 'nu' && Math.floor(Date.now() / 6e5)]);
+  const sleutelVan = (p, o) => JSON.stringify([p.stops, p.dag, p.start, p.max, S.thuis?.ll, o.tempo, o.wacht, o.wachtLift, o.bord, o.geenSleep, o.geenBus, o.ster?.merk, stand.data?.t, o.modus, o.modus === 'nu' && Math.floor(Date.now() / 6e5)]);
   function wijzig(f) { if (!P || (!P.mijn && !P.los)) return; f(P); if (!P.eigenNaam) P.naam = autoNaam(P); sp = null; if (!P.los) groep.planOp(P); toonPlan(); }
 
   // een plan of afspraak als regel in een lijst: hier, en op Vandaag
@@ -108,7 +109,7 @@ export function maakSamen(x) {
       if (s.s === SOORT.LIFT) { const l = D.liften[s.ref]; t = vak(l.soort); soort = SOORTNAAM[l.soort]; naam = l.naam; q = dag_ ? stand.dagLift(s.ref)?.s : stand.lift(s.ref)?.s; }
       else if (s.s === SOORT.PISTE) { const p = typeof s.ref === 'number' ? D.pd.pistes[s.ref] : null, v = typeof s.ref === 'string' ? D.pd.vlakken[+s.ref.slice(1)] : null, k = p ? kleurVan(p) : v?.k || 'geen'; t = bord(k); soort = p ? PISTESOORT[k] : VELDSOORT[k]; naam = p ? p.naam : v?.n; q = p && (dag_ ? stand.dagPiste(p.id) : stand.piste(p.id)); }
       else { t = vak('lopen'); soort = `Lopen, ${meters(s.m)}`; }
-      return `<button class="rij" data-do="stap:${vanaf + j}">${t}<span class="m">${soort}${naam ? ` <b>${esc(vast(naam))}</b>` : ''}</span><span class="r">${q === 'd' && modus !== 'niets' ? '<b class="weg">Dicht</b>' : duur(s.sec)}</span></button>`;
+      return `<button class="rij" data-do="stap:${vanaf + j}">${t}<span class="m">${soort}${naam ? ` <b>${esc(vast(naam))}</b>` : ''}${s.s === SOORT.LIFT && liftZin(s) ? `<small>${liftZin(s)}</small>` : ''}</span><span class="r">${q === 'd' && modus !== 'niets' ? '<b class="weg">Dicht</b>' : duur(s.sec)}</span></button>`;
     };
     return `<li class="been ${b.fout ? 'fout' : ''}">${b.fout ? `<p>${b.fout === 'laat' ? 'Te laat voor een lift' : 'Er is onderweg iets dicht'}</p>` : ''}${st.map(regel).join('')}</li>`;
   }
@@ -255,7 +256,7 @@ export function maakSamen(x) {
       ${klas.length ? `<div class="groep">${klas.map((q, i) => `<div class="rij stil"><span class="plaats cijfer">${i + 1}</span>${avatar(wie(q.lid))}<span class="m"><b>${esc(wie(q.lid).naam)}</b><small>${q.af} ${q.af === 1 ? 'afdaling' : 'afdalingen'}, ${meters(q.m)}, top ${x.kmu(q.top)}</small></span><span class="r cijfer"><b>${getal(q.daal)} m</b></span></div>`).join('')}</div>` : `<p class="bij na">${week ? 'Nog niemand deelt dagtotalen.' : 'Vandaag nog niets. Zet Mijn dag aan bij je eerste lift.'}</p>`}
       <h3 class="kopje">Ik ben ${esc(ik.naam)}</h3><div class="groep pad">${seg([['groepbord:0', 'Ski', !ik.bord], ['groepbord:1', 'Snowboard', !!ik.bord]])}<p class="bij" style="margin:8px 0 0">${ik.bord ? 'Routes gaan zoveel mogelijk om vlakke stukken heen.' : 'Vlakke stukken mogen gewoon in je route.'}</p></div>
       <div class="kn">${`<button class="k" data-do="nodiguit">${icoon('deel')}Nodig iemand uit</button>`}</div>${kring.onder()}<div class="kn twee"><button class="k" data-do="uitlog">Log uit</button><button class="k stop" data-do="wisik">Wis mijn gegevens</button></div>
-      <p class="bij na">In je account staan je afgevinkte pistes, favorieten, dagtotalen en plannen. Je thuis en je gps-lijnen blijven op je telefoon. Een gedeelde plek is na drie uur weg. <a href="privacy.html" target="_blank" rel="noopener">Wat we bewaren</a></p>`, { id: 'groep' });
+      <p class="bij na">In je account staan je afgevinkte pistes, favorieten, sterren, dagtotalen en plannen. Je thuis en je gps-lijnen blijven op je telefoon. Een gedeelde plek is na drie uur weg. <a href="privacy.html" target="_blank" rel="noopener">Wat we bewaren</a></p>`, { id: 'groep' });
     if (!meer) { const dichtbij = met.filter(m => inKader(m.plek.ll)); if (dichtbij.length) pas([...dichtbij.map(m => m.plek.ll), ...(S.gps && S.binnen ? [S.gps.ll] : [])], 14.5); groep.ververs(); }
   }
   async function toonNamen(code) {

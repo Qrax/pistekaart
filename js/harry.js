@@ -42,6 +42,10 @@ export const ONDERWERPEN = k => [
   { k: 'piste', bij: 'berg', i: 'piste', c: '#0a6ae0', t: 'Een piste zoeken', u: 'Lang, breed, rustig of juist steil', l: [
     { t: 'Zeg wat je zoekt', z: 'Tik aan of typ wat je wilt, zoals breed en zonder hobbels. Dan zie je welke pistes passen.', waar: '.wk', doe: () => k.doe('wensvoorbeeld') },
     { t: 'Kijk hoe hij erbij ligt', z: () => `Hier heb je ${k.piste().naam}${k.GB.stand ? ': open of dicht, de sneeuw en het hoogteprofiel' : ', met het hoogteprofiel'}. Met Route breng ik je erheen.`, waar: '[data-do^="naar:p:"]', doe: () => k.doe('open:p:' + k.piste().id) }] },
+  { k: 'ster', bij: 'berg', i: 'ster', c: '#e0a100', t: 'Pistes sterren geven', u: 'En slechte pistes overslaan', kan: ['sterzet'], l: [
+    { t: 'Geef sterren', z: 'Tik op 1 tot 5 sterren. Bij een slechte piste kun je kiezen voor overslaan, dan gaat de route eromheen.', waar: '[data-do^="sterzet:"]', doe: () => k.doe('open:p:' + k.piste().id) }] },
+  { k: 'rondje', bij: 'berg', i: 'lift', c: '#1a8f4c', t: 'Veel piste, weinig lift', u: 'De beste rondjes', kan: ['rondjes'], l: [
+    { t: 'Beste rondjes', z: 'Bovenaan staat de lift waar je het langst rijdt voor je tijd in de lift en de rij. Tik erop, dan zie je hem op de kaart.', waar: '[data-do^="rondje:"]', doe: () => k.doe('rondjes') }] },
   { k: 'route', bij: 'berg', i: 'route', c: '#1a8f4c', t: 'Ergens heen', u: 'De weg over pistes en liften', l: [
     { t: 'Kies waar je heen wilt', z: 'Je vertrekt vanaf je eigen plek. Tik op Naar en kies een lift, een piste of een restaurant.', waar: '.veld.naar', doe: () => k.doe('rt:route') },
     { t: 'Zeggen kan ook', z: 'Tik op de microfoon en zeg bijvoorbeeld: waar is de dichtstbijzijnde wc.', waar: '#kpraat', doe: k.kaart, als: () => k.zie('#kpraat') },

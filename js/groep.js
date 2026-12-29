@@ -3,9 +3,10 @@ import { isAfspraak } from './afspreken.js';
 import { GROEP, APP } from './config.js';
 import { bewaar, haal, dag, nuSec } from './hulp.js';
 import { afstand } from './route.js';
+import { voeg as voegSter } from './sterren.js';
 import { kopieVan, kopieTerug, planHier, GEBIEDEN, GB, EERSTE } from './gebied.js';
 
-const SYNC = ['weg', 'gereden', 'favoriet', 'dagsom', 'daggebied', 'plannen']; // wat er in je account wordt bewaard; je thuis en je gps-lijnen niet
+const SYNC = ['weg', 'gereden', 'favoriet', 'dagsom', 'daggebied', 'plannen', 'sterren']; // wat er in je account wordt bewaard; je thuis en je gps-lijnen niet
 export const G = { ...{ sleutel: null, ik: null, code: null, groep: null, deel: false, totalen: false, wegplan: [], wis: [], nog: [], kopieT: 0, wacht: 0 }, ...haal('groep', {}), stand: haal('groepstand', null), fout: null, naar: [] };
 const slaop = () => bewaar('groep', { sleutel: G.sleutel, ik: G.ik, code: G.code, groep: G.groep, deel: G.deel, totalen: G.totalen, wegplan: G.wegplan, wis: G.wis, nog: G.nog, kopieT: G.kopieT, wacht: G.wacht });
 const meld = () => G.naar.forEach(f => f());
@@ -159,6 +160,7 @@ export function stuurKopie() {
 }
 export const samenvoegen = {
   weg: (a, b) => { const u = { ...a }; for (const [k, t] of Object.entries(b)) if (Math.abs(t) > Math.abs(u[k] || 0)) u[k] = t; return kort(u); },
+  sterren: voegSter,
   daggebied: (a, b) => ({ ...b, ...a }), dagook: (a, b) => Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map(d => [d, [...new Set([...(a[d] || []), ...(b[d] || [])])]])), dagbron: (a, b) => ({ ...b, ...a }), dagnotitie: (a, b) => ({ ...b, ...a }), lifttijd: (a, b) => ({ ...b, ...a }), gereden: (a, b) => [...new Set([...a, ...b])], dagsom: (a, b) => Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map(d => [d, (a[d]?.daal || 0) >= (b[d]?.daal || 0) ? a[d] || b[d] : b[d]])),
   punten: (a, b) => [...a, ...b.filter(p => !a.some(q => q.naam === p.naam && Math.abs(q.ll[0] - p.ll[0]) + Math.abs(q.ll[1] - p.ll[1]) < 1e-4))], favoriet: (a, b) => [...a, ...b.filter(p => !a.some(q => q.t === p.t && q.id === p.id))], plannen: (a, b) => [...a, ...b.filter(p => !a.some(q => q.id === p.id))],
 };

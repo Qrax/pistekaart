@@ -21,7 +21,7 @@ export function maakWens(x) {
   // alles wat zoekWens moet weten over nu: waar je bent, wat er open is, het weer. extra gaat voor
   function zoekt(w, extra) {
     const m = routeModus(), o = opties(m), sn = sneeuw(), hier = S.gps && S.binnen ? S.gps.h ? [...S.gps.ll, S.gps.h] : S.gps.ll : null, nu = nuSec(), overdag = nu < 16.5 * 3600, d = new Date(Date.now() + (overdag ? 0 : 864e5));
-    return zoekWens(w, { pd: D.pd, liften: D.liften, plekken: D.plekken, so: sn.so(), net, hier, o, t0: m === 'nu' ? nu : null, nu: m === 'nu', dag: dag(d), uur: overdag ? Math.max(9, Math.floor(nu / 3600)) : 10, max: R.max, weer: S.weer?.d && Date.now() - S.weer.t < WEER_OUD ? S.weer : null, druk: sn.druk, melding: sn.melding(), dicht: m === 'nu' ? id => stand.piste(id) : m === 'dag' ? id => stand.dagPiste(id) : null, mist: w.nieuw ? mistNog(D.pd, S.gereden) : null, aantal: 6, ...extra });
+    return zoekWens(w, { pd: D.pd, liften: D.liften, plekken: D.plekken, so: sn.so(), net, hier, o, t0: m === 'nu' ? nu : null, nu: m === 'nu', dag: dag(d), uur: overdag ? Math.max(9, Math.floor(nu / 3600)) : 10, max: R.max, weer: S.weer?.d && Date.now() - S.weer.t < WEER_OUD ? S.weer : null, druk: sn.druk, melding: sn.melding(), ster: x.ster, dicht: m === 'nu' ? id => stand.piste(id) : m === 'dag' ? id => stand.dagPiste(id) : null, mist: w.nieuw ? mistNog(D.pd, S.gereden) : null, aantal: 6, ...extra });
   }
   const reken = () => zoekt(w);
   function kaartje(k, i) {

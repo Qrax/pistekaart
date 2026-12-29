@@ -3,6 +3,7 @@
 import { GB } from './gebied.js';
 import { SOORT, TEMPO } from './route.js';
 import { hoofdlijn } from './hulp.js';
+import { wachtUit } from './lifttijd.js';
 const SLUIT = 17 * 3600; // dan gaan de pistes dicht
 
 // het rekenwerk hieronder pauzeert na elk been. ineens: aan een stuk door. inStukjes: met adem ertussen, zodat het scherm blijft bewegen; stop() zegt dat het antwoord niet meer nodig is
@@ -52,11 +53,11 @@ export function overslaan(net, stops, o, t0) {
 export const lijnen = u => u.benen.flatMap(b => b.r ? b.r.stappen : []);
 export const heeftVlak = u => lijnen(u).filter(x => x.s === SOORT.PISTE).reduce((a, x) => a + (x.vlak || 0), 0);
 
-// eigen tempo uit je bijgehouden dagen: hoeveel langer of korter je over een piste doet dan de standaard, en hoe lang je bij een lift wacht
+// eigen tempo uit je bijgehouden dagen: hoeveel langer of korter je over een piste doet dan de standaard, en hoe lang je bij een lift wacht. rij: per lift die dag [lift, seconden wachten]
 export function tempoUit(dagen) {
-  let echt = 0, model = 0; const w = []; for (const d of dagen) if (d.tp) { echt += d.tp[0]; model += d.tp[1]; w.push(...(d.w || [])); }
-  if (model < 900) return null; const k = Math.max(.5, Math.min(3, (echt + 600) / (model + 600))); w.sort((a, b) => a - b);
-  return { tempo: +k.toFixed(2), wacht: w.length >= 3 ? Math.round(Math.min(1200, w[Math.floor(w.length / 2)] + 45)) : null };
+  let echt = 0, model = 0; for (const d of dagen) if (d.tp) { echt += d.tp[0]; model += d.tp[1]; }
+  if (model < 900) return null; const k = Math.max(.5, Math.min(3, (echt + 600) / (model + 600))), w = wachtUit(dagen.map(d => d.rij));
+  return { tempo: +k.toFixed(2), wacht: w?.wacht ?? null, ...(w ? { wachtLift: w.lift, wachtN: w.n } : {}) };
 }
 // een plan als stukje tekst in een link; thuis gaat zonder plek mee
 const b64 = { uit: s => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), in: s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))) };

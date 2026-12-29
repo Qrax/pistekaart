@@ -1,8 +1,10 @@
 // Onderweg: is het routeblad dicht, dan blijft de route op de kaart staan met een smalle balk: wat nu, wat daarna en hoe lang nog.
 import { SOORT, afstand } from './route.js';
+import { icoon } from './iconen.js';
 import { uur } from './bus.js';
 import { bewaar, duur, esc, haal, minNaarTijd, nuSec } from './hulp.js';
 import { restBeen } from './routemeld.js';
+import { liftZin } from './lifttijd.js';
 
 const KX = 77200, KY = 111200, VER = 130, LANG = 4 * 3600e3;
 // het dichtste punt op een lijn: afstand in meters en hoe ver je op die lijn bent, van 0 tot 1
@@ -34,8 +36,8 @@ export function maakOnderweg(x) {
   const id = () => 'r' + JSON.stringify([R.naar?.naam, R.naar?.ll]), doel = () => { const n = R.naar?.naam || ''; return S.thuis && R.naar?.ll && afstand(R.naar.ll, S.thuis.ll) < 60 ? 'Thuis' : /^(Punt op de kaart|Mijn plek|Waar ik was)$/.test(n) ? '' : n; };
   function balk() {
     x.routeStap(map, stap);
-    const ramp = mis_(), r = S.res, s = r.stappen[stap], l = r.stappen.slice(stap + 1), a = l.find(q => q.s !== SOORT.LOPEN || q.m > 150), naast = s.s === SOORT.LOPEN && l[0]?.s === SOORT.LIFT, n = naast ? l.slice(1).find(q => q.s !== SOORT.LOPEN || q.m > 150) : a, rest = v ? v.rest : r.sec;
-    el.innerHTML = `<button data-do="routeop" aria-label="Route openen">${teken(s)}<span class="m"><b>${esc(kop(s, l[0]))}</b><small${ramp ? ' class="ramp"' : ''}>${ramp ? esc(ramp) : n ? 'Daarna ' + esc(naam(n)) : 'Naar ' + esc(R.naar?.naam || 'je bestemming')}</small></span><span class="r"><b class="cijfer">${duur(rest)}</b>${routeModus() === 'nu' && r.t0 != null ? `<small class="cijfer">${minNaarTijd((nuSec() + rest) / 60)}</small>` : ''}</span></button><button class="stop" data-do="routestop">Stop</button>`;
+    const ramp = mis_(), r = S.res, s = r.stappen[stap], l = r.stappen.slice(stap + 1), a = l.find(q => q.s !== SOORT.LOPEN || q.m > 150), naast = s.s === SOORT.LOPEN && l[0]?.s === SOORT.LIFT, n = naast ? l.slice(1).find(q => q.s !== SOORT.LOPEN || q.m > 150) : a, rest = v ? v.rest : r.sec, staat = s.s === SOORT.LIFT && !(v?.deel > .03) ? liftZin(s, true) : ''; // sta je nog beneden, dan eerst hoe lang het wachten is
+    el.innerHTML = `<button data-do="routeop" aria-label="Route openen">${teken(s)}<span class="m"><b>${esc(kop(s, l[0]))}</b><small${ramp ? ' class="ramp"' : ''}>${ramp ? esc(ramp) : staat ? esc(staat) : n ? 'Daarna ' + esc(naam(n)) : 'Naar ' + esc(R.naar?.naam || 'je bestemming')}</small></span><span class="r"><b class="cijfer">${duur(rest)}</b>${routeModus() === 'nu' && r.t0 != null ? `<small class="cijfer">${minNaarTijd((nuSec() + rest) / 60)}</small>` : ''}</span></button><button class="kijk" data-do="kijk:r" aria-label="Kijk met je telefoon waar je heen moet">${icoon('uitzicht')}Kijk</button><button class="stop" data-do="routestop">Stop</button>`;
     el.hidden = false; gezet = id(); const nu = S.dorp !== 'morgen'; x.routemeld.zet('route', { id: gezet, stappen: r.stappen, stap, deel: v?.deel || 0, mis: ramp || '', doel, volgt: nu && (R.van?.t === 'gps' || !!v), tijd: nu && r.t0 != null && (routeModus() === 'nu' || !!r.dorp) });
   }
   function aan() { if (!S.res || S.res.geen) return; S.onder = true; stap = 0; mis = 0; v = null; bewaar('onder', Date.now()); document.body.classList.add('onderweg'); merk([]); opGps(); if (S.onder) balk(); }

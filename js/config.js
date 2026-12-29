@@ -3,6 +3,8 @@ const hier = globalThis.location; // in node, bij de tests, is er geen adres
 export const APP = hier?.hostname === 'appassets.androidplatform.net';
 // Waar de actuele stand vandaan komt. De eerste die antwoordt wint; stand.json naast de site is de terugval.
 export const STAND = ['https://raw.githubusercontent.com/Qrax/pistekaart/stand/stand.json', ...(APP ? [] : ['./stand.json'])];
+// Hoeveel mensen er op de webcams staan, alleen getallen. Komt van bouw/webcams/stuur.sh; staat dat uit, dan is het bestand er niet en laat de kaart alleen de webcams zien.
+export const DRUKTE = 'https://raw.githubusercontent.com/Qrax/pistekaart/drukte/drukte.json';
 export const APK = 'https://github.com/Qrax/pistekaart/releases/latest/download/pistekaart.apk';
 // Het adres dat in gedeelde links komt.
 export const SITE = 'https://piste.koelman.dev/';

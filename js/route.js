@@ -5,7 +5,7 @@ const KX = 111320 * Math.cos(GB.midden[1] * Math.PI / 180), KY = 111180;
 export const afstand = (a, b) => Math.hypot((a[0] - b[0]) * KX, (a[1] - b[1]) * KY);
 const RANG = { groen: 0, blauw: 1, rood: 2, zwart: 3, vrij: 4 }, KORT = 60;
 export const TEMPO = { groen: 4, blauw: 5.5, rood: 5.5, zwart: 4, vrij: 3 };       // meter per seconde, met stops erin
-const WACHT = 180;                                                          // rij en instappen
+export const WACHT = 180;                                                          // rij en instappen
 export const SOORT = { PISTE: 0, LIFT: 1, LOPEN: 2, VLAK: 3, BUS: 4 };
 
 export class Net {
@@ -92,13 +92,13 @@ export class Net {
       const l = this.liften[e[3]], st = o.lift ? o.lift(l.id) : null;
       const sleep = l.soort === 'sleeplift' || l.soort === 'touwlift';
       if (st && (st.s === 'd' || st.s === 'w') && o.alleenOpen) return null;
-      let wacht = o.wacht ?? WACHT; // eigen wachttijd als die bekend is
+      let wacht = o.wachtLift?.[l.id] ?? o.wacht ?? WACHT, open = null; // eigen wachttijd als die bekend is, van deze lift of in het algemeen
       if (t != null) {
         const tot = st && st.tot != null ? st.tot : o.eindOnbekend, van = st && st.van != null ? st.van : null;
         if (tot != null && t + (o.marge || 60) > tot * 60) return null;
-        if (van != null && t < van * 60) wacht += Math.min(van * 60 - t, 7200);
+        if (van != null && t < van * 60) { wacht += Math.min(van * 60 - t, 7200); open = van; }
       }
-      return { sec: l.min * 60 + wacht, boete: (sleep && o.geenSleep ? 2400 : 0) + (st && st.s === 'd' ? 5400 : 0) };
+      return { sec: l.min * 60 + wacht, wacht, open, boete: (sleep && o.geenSleep ? 2400 : 0) + (st && st.s === 'd' ? 5400 : 0) };
     }
     if (e[2] === SOORT.LOPEN) return { sec: e[4] / .9 + e[7] * 8 + (e[4] > 60 ? 45 : 0), boete: e[4] > 80 ? e[4] : 0 };
     if (e[2] === SOORT.BUS) return o.geenBus ? null : { sec: 900 + e[4] / 7, boete: 1200 };
@@ -111,6 +111,7 @@ export class Net {
     if (rang > o.max) { if (o.streng && (e[4] > KORT || verder || e[2] === SOORT.VLAK)) return null; boete += 3600 + e[4] * 4; } // een oversteek van een paar meter mag altijd
     if (o.nacht && e[4] > KORT) return null;
     if (!verder) boete += s === 'd' ? 5400 : s === 'm' ? 2700 : 0;
+    if (o.ster && pid != null) boete += e[4] * o.ster(pid); // slechte sterren of overslaan, zie extra() in sterren.js
     const v = TEMPO[kl] || 3.5, vlak = Math.min(e[6], e[4]);
     const sec = (e[4] - vlak) / v + vlak / (o.bord ? 1.3 : 2.4) + e[7] * (o.bord ? 9 : 6);
     const eigen = sec * (o.tempo || 1); // hoe snel jullie zelf rijden
@@ -242,14 +243,20 @@ export class Net {
       const e = this.r[ri], q = this.kosten(e, t0 == null ? null : t0 + t, o) || { sec: 0 };
       const ref = e[2] === SOORT.PISTE ? this.wegen[e[3]].p : e[2] === SOORT.VLAK ? (this.vlakken[e[3]].p ?? 'v' + e[3]) : e[2] === SOORT.LIFT ? e[3] : null;
       const soort = e[2] === SOORT.VLAK ? SOORT.PISTE : e[2];
-      erbij({ s: soort, ref, m: e[4], sec: q.sec, start: t, daal: e[5], klim: e[7], vlak: e[6], c: this.stuk(e), omlaag: e[2] === SOORT.LIFT && e[8] > e[9] });
+      erbij({ s: soort, ref, m: e[4], sec: q.sec, start: t, daal: e[5], klim: e[7], vlak: e[6], c: this.stuk(e), omlaag: e[2] === SOORT.LIFT && e[8] > e[9], ...(e[2] === SOORT.LIFT && q.wacht ? { wacht: q.wacht, ...(q.open != null ? { open: q.open } : {}) } : {}) }); // wacht zit in sec
       t += q.sec;
     }
     const d = afstand(plek(eind), naar), laatst = dorp?.uit;
     if (laatst?.s === SOORT.LOPEN) erbij({ ...laatst, c: laatst.maak ? laatst.maak() : laatst.c, start: t });
     else if (d > 25) erbij({ s: SOORT.LOPEN, ref: null, m: d, sec: d / .75 + 40, start: t, daal: 0, klim: 0, vlak: 0, c: [plek(eind), naar] });
     // korte loopstukjes tussen lift en piste horen bij het aansluiten, niet als eigen stap
-    const stappen = st.filter(x => !(x.s === SOORT.LOPEN && x.m < 70) && !(dorp && x.s === SOORT.PISTE && x.m < 60 && !this.naam(x.ref)));
+    const kort = x => x.s === SOORT.LOPEN && x.m < 70 || dorp && x.s === SOORT.PISTE && x.m < 60 && !this.naam(x.ref), stappen = [];
+    // hun tijd telt wel: die gaat naar de piste of het lopen ernaast, en anders naar het wachten bij de lift. Zo zijn de stappen samen de hele route
+    let los = null; const mag = x => x && (x.s === SOORT.PISTE || x.s === SOORT.LOPEN);
+    for (const x of st) {
+      if (kort(x)) { const v = stappen.at(-1); if (mag(v)) v.sec += x.sec; else los = { start: los?.start ?? x.start, sec: (los?.sec || 0) + x.sec }; continue; }
+      stappen.push(los && x.s !== SOORT.BUS ? { ...x, start: los.start, sec: x.sec + los.sec, ...(x.wacht ? { wacht: x.wacht + los.sec } : {}) } : { ...x }); los = null;
+    }
     // kleine naamloze tussenstukjes plakken aan de vorige piste
     const uit = [];
     for (const x of stappen) {

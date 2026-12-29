@@ -7,7 +7,7 @@ import { G } from './groep.js';
 import { hoe } from './meldingen.js';
 import { themaKeuze, kiesThema } from './thema.js';
 import { GB, GEBIEDEN } from './gebied.js';
-export const NIEUW = 22; // hoger zetten als er weer iets te laten zien is
+export const NIEUW = 23; // hoger zetten als er weer iets te laten zien is
 
 export function maakNieuw(x) {
   const { $, D, S, F, toon, vak, icoon, doe, wacht } = x, el = $('#tour'); let i = -1, terug = null;
@@ -23,7 +23,12 @@ export function maakNieuw(x) {
   const dagje = async () => { const l = dagen(); await doe('tab:dag'); if (l.length && !l.includes(dag(new Date()))) await doe('dagkies:' + l.at(-1)); };
   // in de demo kies je eerst een naam; daarna komt het blad waar het om ging vanzelf
   const samen = async wat => { if (G.sleutel || !window.DEMO_CODE) return doe(wat); const n = i, na = () => { if (!G.sleutel) return; $('#tnaam')?.remove(); G.naar.splice(G.naar.indexOf(na), 1); if (i === n) setTimeout(() => i === n && doe(wat), 400); }; G.naar.push(na); await x.link('#groep=' + window.DEMO_CODE); };
+  const linga = async s => { doe('open:p:' + piste().id); await wacht(500); document.querySelector(s)?.scrollIntoView({ block: 'center' }); };
   const ALLES = [
+    ['uitzicht', '#0a84ff', 'Kijk waar je heen moet', 'Hou je telefoon omhoog: een pijl en een lijn over de berg wijzen je naar de piste. Wijst hij ernaast, sleep het beeld dan goed. Sta stil als je kijkt.', '[data-do^="kijk:"]', () => linga('[data-do^="kijk:"]'), () => S.binnen !== false],
+    ['ster', '#e0a100', 'Geef pistes sterren', 'Was het een slechte piste, geef hem dan 1 ster of sla hem over. De route gaat er dan omheen. Je beste en slechtste staan onder Open.', '[data-do^="sterzet:"]', () => linga('[data-do^="sterzet:"]')],
+    ['lift', '#1a8f4c', 'Beste rondjes', 'Welke lift geeft de meeste piste voor je tijd in de lift en de rij? De beste staat bovenaan. Tik erop om hem op de kaart te zien.', '[data-do^="rondje:"]', () => doe('rondjes')],
+    ...(GB.cams ? [['camera', '#0a84ff', 'Webcams op de kaart', 'Tik op een camera en kijk zelf hoe het er boven bij ligt. Bij een paar staat hoeveel mensen er in beeld waren, met de tijd erbij.', '[data-do^="cam:"]', () => doe('os:sneeuw')]] : []),
     ...(GB.id === 'portes-du-soleil' ? [['route', '#1a8f4c', 'Je route valt op', 'De rest van de kaart wordt rustig. Bus, lift, piste en lopen hebben elk een eigen lijn, en bij elke nieuwe stap krijg je een berichtje.', '.totaal', () => { terug = doe('busvoorbeeld'); }],
     ['klok', '#007c89', 'Alle bustijden', 'Tik op een buslijn of halte en zie hoe laat de bus gaat, vandaag of morgen. Werkt ook zonder internet.', '[data-do^="buslijn:"]', () => doe('buslijnen')]] : []),
     ['camera', '#c2410c', 'Foto\'s op de piste', 'Kies foto\'s of filmpjes van je telefoon, GoPro of 360-camera. Je ziet op welke piste je ze maakte.', '[data-do=fotokies]', () => doe('fotos')],
@@ -39,7 +44,7 @@ export function maakNieuw(x) {
     ['piste', '#0a6ae0', 'Zoek een piste die bij je past', 'Tik aan of typ wat je wilt, zoals lang, breed en zonder hobbels. Je ziet welke pistes passen, wat er niet bekend is, en de route erheen. Werkt ook met de microfoon.', '.wk', () => doe('wensvoorbeeld')],
     ['vlieg', '#0a84ff', 'Vlieg over de piste', 'Bekijk een piste, je route of je hele dag in 3D, alsof er een drone voor je uit vliegt. Tik op de kaart voor pauze, sleep om rond te kijken.', '.vliegop', async () => { doe('open:p:' + Math.max(0, D.pd.pistes.findIndex(p => p.naam === 'Le Linga'))); await wacht(700); document.querySelector('.vliegop')?.scrollIntoView({ block: 'center' }); }],
     ['offline', '#0a84ff', 'Dagen uit een andere app', 'Reed je met Slopes, Strava, Garmin of een Apple Watch? Kies het bestand en de dag staat in Mijn dag. Hield je zelf ook bij, dan vult hij alleen de gaten en zie je de cijfers naast elkaar.', '[data-do=invoerkies]', () => doe('invoer')],
-    ['val', '#c2410c', 'Hoe vaak viel je', 'Mijn dag telt je vallen. Klopt er een niet, tik dan op Geen val. Er is ook een alarm na een harde val, dat zet je zelf aan. Het belt nooit zelf 112.', '#dagval .groep', async () => { await dagje(); await wacht(900); const e = document.querySelector('#dagval'); e?.querySelector('details')?.setAttribute('open', ''); e?.scrollIntoView({ block: 'center' }); }, heeftDag],
+    ['val', '#c2410c', 'Hoe vaak viel je', 'Mijn dag telt je vallen. Sleep het blad omlaag en tik op een val op de kaart: je ziet hoe laat, op welke piste en hoe hard. Klopt er een niet, tik dan op Geen val. Er is ook een alarm na een harde val, dat zet je zelf aan. Het belt nooit zelf 112.', '#dagval .groep', async () => { await dagje(); await wacht(900); const e = document.querySelector('#dagval'); e?.querySelector('details')?.setAttribute('open', ''); e?.scrollIntoView({ block: 'center' }); }, heeftDag],
     ['groep', '#5e5ce6', 'Groep', 'Zie op de kaart waar iedereen is en wie de meeste hoogtemeters maakt. Inloggen is alleen je naam aantikken.', '#groepknop', async () => { await samen('groep'); await wacht(300); x.overzicht(); }],
     ['punt', '#c2410c', 'Afspreken', 'De kaart zoekt een plek waar iedereen snel kan zijn, om te eten of bij een lift. Stuur hem naar de groep, dan ziet iedereen op de kaart hoe laat en hoe ver het is.', '[data-do^="afsoort:"], [data-do^="afkies:"]', () => samen('spreekaf'), inGroep],
     ['bel', '#ff3b30', 'Meldingen', APP ? 'Je telefoon trilt bij een nieuwe afspraak of een harde val van iemand uit je groep, zolang Mijn dag loopt en je je plek deelt.' : 'Je telefoon trilt als iemand uit je groep wil afspreken, ook als de kaart dicht is. Je zet ze zelf aan bij Groep.', '#meldblok', async () => { await samen('groep'); await wacht(500); document.querySelector('#meldblok')?.scrollIntoView({ block: 'center' }); }, () => inGroep() && (!G.sleutel || hoe() !== 'niets')],

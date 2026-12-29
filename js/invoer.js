@@ -1,6 +1,7 @@
 // Opnames uit andere apps lezen: GPX, TCX, FIT, KML, Slopes, Ski Tracks, en die ingepakt in een gz of zip. Zonder scherm of kaart, dus te testen in node.
 // Een bestand kan van iedereen komen: we kijken naar de inhoud en niet naar de naam, en alles heeft een grens (grootte, aantal, diepte).
 import { leesPunten, VAAG } from './dag.js';
+import { metToppen } from './topsnel.js';
 import { afstand } from './route.js';
 
 export class Leesfout extends Error { constructor(soort) { super(soort); this.soort = soort; } }
@@ -200,12 +201,6 @@ export function dunUit(p) {
     if (los && q[0] - uit.at(-2)[0] <= 9 && recht(uit.at(-2), k, q)) uit.pop(); uit.push(q); los = uit.length > 1;
   }
   const z = p.at(-1); if (z && z[0] - uit.at(-1)[0] >= 3) uit.push(z); return metToppen(uit, p);
-}
-// Mijn dag telt een snelheid pas na drie metingen op rij. Door het uitdunnen viel dat stukje vaak weg, dus van elke vijf minuten blijven de snelste drie staan
-function metToppen(uit, p) {
-  const vast = l => { const per = new Map(); for (let i = 1; i < l.length - 1; i++) { const [a, b, c] = [l[i - 1], l[i], l[i + 1]], v = Math.min(a[4], b[4], c[4]); if (!(v > 5) || Math.max(a[3], b[3], c[3]) > VAAG || b[0] - a[0] > 10 || c[0] - b[0] > 10 || Math.round(b[0]) - Math.round(a[0]) < 1 || Math.round(c[0]) - Math.round(b[0]) < 1) continue; const k = Math.floor(b[0] / 300); if (!(per.get(k)?.v >= v)) per.set(k, { v, l: [a, b, c] }); } return per; };
-  const er = vast(uit), erbij = []; for (const [k, x] of vast(p)) if (x.v > (er.get(k)?.v || 0) + .3) erbij.push(x.l); if (!erbij.length) return uit;
-  const los = new Set(erbij.flat()), rond = new Set([...los].map(q => Math.round(q[0]))), tussen = q => erbij.some(l => q[0] > l[0][0] && q[0] < l[2][0]); return [...uit.filter(q => !los.has(q) && !rond.has(Math.round(q[0])) && !tussen(q)), ...los].sort((a, b) => a[0] - b[0]);
 }
 // ---------- klopt de klok van het bestand?
 // hoe ver twee sporen op hetzelfde moment uit elkaar liggen: de middelste afstand in meters, of null als ze te weinig samen hebben. Allebei op volgorde van tijd

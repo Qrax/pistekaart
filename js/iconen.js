@@ -51,6 +51,7 @@ const P = {
 P.beker = '<path d="M8 4h8v5.5a4 4 0 0 1-8 0zM8 5.6H4.6c0 3 1.3 4.7 3.6 4.9M16 5.6h3.4c0 3-1.3 4.7-3.6 4.9M12 13.5V17M10 17h4M8.5 20h7"/>';
 P.mic = '<rect x="9" y="2.8" width="6" height="11.4" rx="3"/><path d="M5.4 11.2a6.6 6.6 0 0 0 13.2 0M12 17.8v3.4M8.6 21.2h6.8"/>';
 P.vlieg = '<circle cx="5.7" cy="6.3" r="2.8"/><circle cx="18.3" cy="6.3" r="2.8"/><circle cx="5.7" cy="17.7" r="2.8"/><circle cx="18.3" cy="17.7" r="2.8"/><path d="M7.7 8.3l2.2 2.2M16.3 8.3l-2.2 2.2M7.7 15.7l2.2-2.2M16.3 15.7l-2.2-2.2"/><rect x="9.4" y="9.4" width="5.2" height="5.2" rx="1.6"/>';
+P.rondje = '<path d="M19.2 9.2A8 8 0 0 0 4.6 9M4.8 14.8A8 8 0 0 0 19.4 15M19.6 4.6v4.8h-4.8M4.4 19.4v-4.8h4.8"/>';
 P.pauze = '<path d="M8.6 5.5v13M15.4 5.5v13"/>';
 P.bel = '<path d="M6.2 16.6c1-1.2 1.4-2.6 1.4-4.6v-1.6a4.4 4.4 0 0 1 8.8 0V12c0 2 .4 3.4 1.4 4.6zM10.2 19.4a2 2 0 0 0 3.6 0M12 6V4.4"/>';
 export const icoon = (n, k = '') => `<svg class="ic ${k}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || P.info}</svg>`;
@@ -71,7 +72,7 @@ export async function kaartBeelden(map) {
     l.push(zet('l-' + n + '-dn', speld(n, '#39424f', '#a9b4c4', '#8492a6', 'vak', true), 26, 26)); // dicht, op de donkere kaart
     l.push(zet('l-' + n, speld(n, ink, '#fff', '#fff', 'vak'), 26, 26), zet('l-' + n + '-d', speld(n, '#a3abb8', '#fff', '#fff', 'vak', true), 26, 26));
   }
-  const stip = { eten: '#ef7d00', wc: '#5e5ce6', hulp: '#ff3b30', winkel: '#d6409f', ski: '#1f9fd1', bus: BUSKLEUR, uitzicht: '#2a9d4a' };
+  const stip = { eten: '#ef7d00', wc: '#5e5ce6', hulp: '#ff3b30', winkel: '#d6409f', ski: '#1f9fd1', bus: BUSKLEUR, uitzicht: '#2a9d4a', camera: '#33425c' };
   for (const [n, k] of Object.entries(stip)) l.push(zet('p-' + n, speld(n, k, '#fff', '#fff', 'rond'), 26, 26));
   l.push(zet('p-top', `<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 12 12"><path d="M6 2l4.6 8H1.4z" fill="#33415a" stroke="#fff" stroke-width="1.2"/></svg>`, 12, 12));
   l.push(zet('p-top-n', `<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 12 12"><path d="M6 2l4.6 8H1.4z" fill="#d5deeb" stroke="#0b111c" stroke-width="1.2"/></svg>`, 12, 12));

@@ -4,11 +4,12 @@
 // - Browser: die stopt met gps zodra de kaart uit beeld is. De melding laat dan zien waar je was, met de tijd erbij, en gaat weg als je de kaart opent.
 // Nooit een adres in de tekst, want dit staat op het vergrendelscherm: thuis heet Thuis.
 import { APP } from './config.js';
-import { SOORT } from './route.js';
+import { SOORT, afstand } from './route.js';
 import { uur } from './bus.js';
 import { bewaar, haal, klok, minNaarTijd, nuSec } from './hulp.js';
+import { liftZin } from './lifttijd.js';
 
-const LAAT = 120; // zoveel seconden te laat telt echt als te laat
+const LAAT = 120, VERTREK = .03; // zoveel seconden te laat telt echt als te laat; en zo ver langs de kabel zit je in de lift
 const PISTE = { groen: 'groene piste', blauw: 'blauwe piste', rood: 'rode piste', zwart: 'zwarte piste', vrij: 'freeride', geen: 'verbindingsstuk' };
 export const hoofd = t => t && t[0].toUpperCase() + t.slice(1);
 
@@ -38,9 +39,10 @@ export function samenvat(stappen, noem, doel = () => '') {
 }
 
 // ---------- hoe laat ben je er
-// wat er van deze stap nog over is. Een bus rijdt op zijn eigen tijd en een pauze ook: daar telt de klok, niet waar je staat
+// wat er van deze stap nog over is. Een bus rijdt op zijn eigen tijd en een pauze ook: daar telt de klok, niet waar je staat.
+// Ben je bij een lift eenmaal vertrokken, dan is het wachten voorbij
 export function restStap(s, deel, nu) {
-  const aan = s.pauze ? s.aan : s.bus && !s.bus.elke ? s.bus.aan : null, rit = s.pauze ? 0 : (s.bus?.rit || 0) * (1 - deel); return aan != null && nu != null && Math.abs(aan - nu) < 3 * 3600 ? Math.max(rit, aan - nu) : s.sec * (1 - deel);
+  const aan = s.pauze ? s.aan : s.bus && !s.bus.elke ? s.bus.aan : null, rit = s.pauze ? 0 : (s.bus?.rit || 0) * (1 - deel); return aan != null && nu != null && Math.abs(aan - nu) < 3 * 3600 ? Math.max(rit, aan - nu) : (s.wacht && deel > VERTREK ? s.sec - s.wacht : s.sec) * (1 - deel);
 }
 // seconden tot het eind van dit been: bij een route de bestemming, bij een dagplan de volgende stop
 export const restBeen = (stappen, i, deel, nu) => stappen.reduce((a, s, j) => j > i && s.been === stappen[i].been ? a + s.sec : a, restStap(stappen[i], deel, nu));
@@ -82,19 +84,22 @@ export function maakRoutemeld({ D, S, SOORTNAAM, stand, routeModus, schakel, mel
   }
   function toon(d, stil) {
     const nu = staat(d), wat = stil ? '' : nieuws(z, nu); z = nu; const zeg = wat === 'mis' ? z.mis : wat === 'stap' ? z.t : '', luid = !!zeg && !(Date.now() - (gezegd.get(zeg) || 0) < (wat === 'mis' ? 600e3 : 90e3)) /* springt hij heen en weer, dan niet elke keer */; if (wat === 'begin') { gezegd.clear(); gezegd.set(z.t, Date.now()); if (z.mis) gezegd.set(z.mis, Date.now()); } if (luid) gezegd.set(zeg, Date.now());
-    if (luid && !d.stil && !document.hidden && inBeeld()) { if (wat === 'mis') melding(z.mis, null, null, 9000); else if (!zak()) melding(`Nu ${z.t}\n${z.na ? 'Hierna: ' + z.na : 'Daarna ben je er'}`, null, null, 7000, stapteken(z.s)); navigator.vibrate?.(wat === 'mis' ? [80, 80, 80] : 60); }
+    if (luid && !d.stil && !document.hidden && inBeeld()) { if (wat === 'mis') melding(z.mis, null, null, 9000); else if (!zak()) melding(`Nu ${z.t}\n${[liftZin(z.s), z.na ? 'Hierna: ' + z.na : 'Daarna ben je er'].filter(Boolean).join('. ')}`, null, null, 7000, stapteken(z.s)); navigator.vibrate?.(wat === 'mis' ? [80, 80, 80] : 60); }
     if (app) naarTelefoon(d); else if (document.hidden) toonWeb();
   }
 
+  // welk deel van de lijn van een regel voor de lift ligt: het stukje piste of lopen ernaartoe hoort bij dezelfde regel
+  const lang = c => { let m = 0; for (let i = 1; i < c.length; i++) m += afstand(c[i - 1], c[i]); return m; }, voor = (r, stappen) => { const a = r.j.filter(j => j < r.i).reduce((m, j) => m + lang(stappen[j].c), 0); return a / (a + lang(stappen[r.i].c) || 1); };
   // ---------- Android-app: de hele route gaat een keer mee, daarna alleen waar je bent. Met de kaart uit beeld loopt Onderweg.java zelf verder
   function naarTelefoon(d) {
     if (!tel() || !d.volgt || !S.gps) return telefoonWeg(); const nu = nuSec(), ms = s => Math.round(Date.now() + (s - nu) * 1000);
     if (naarApp !== d.stappen) {
-      naarApp = d.stappen; const l = z.g.l.map(r => { const s = d.stappen[r.i], u = d.tijd && uiterst(s), bus = s.bus && !s.bus.elke && s.bus.aan != null; return { t: r.t, d: d.doel(s), n: r.been || 0, s: Math.round(r.sec), c: r.c.flatMap(p => [+p[0].toFixed(5), +p[1].toFixed(5)]), ...(s.s === SOORT.BUS ? { b: 1 } : {}), ...(bus ? { a: ms(s.bus.aan), r: Math.round(s.bus.rit) } : {}), ...(s.pauze ? { p: 1, ...(s.aan != null ? { a: ms(s.aan) } : {}) } : {}), ...(u ? { u: ms(u.sec), w: u.t } : {}) }; });
+      naarApp = d.stappen; const l = z.g.l.map(r => { const s = d.stappen[r.i], u = d.tijd && uiterst(s), vo = s.wacht ? voor(r, d.stappen) : 0, bus = s.bus && !s.bus.elke && s.bus.aan != null; return { t: r.t, d: d.doel(s), n: r.been || 0, s: Math.round(r.sec), c: r.c.flatMap(p => [+p[0].toFixed(5), +p[1].toFixed(5)]), ...(s.s === SOORT.BUS ? { b: 1 } : {}), ...(bus ? { a: ms(s.bus.aan), r: Math.round(s.bus.rit) } : {}), ...(s.wacht ? { r: Math.round((s.sec - s.wacht) / (1 - vo)), v: +(vo + VERTREK * (1 - vo)).toFixed(4) } : {}) /* r: het rijden, v: vanaf hier ben je vertrokken */, ...(s.pauze ? { p: 1, ...(s.aan != null ? { a: ms(s.aan) } : {}) } : {}), ...(u ? { u: ms(u.sec), w: u.t } : {}) }; });
       A.routeZet(JSON.stringify({ id: d.id, e: d.tijd ? 1 : 0, l, tot: Date.now() + (d.stappen.reduce((a, s, j) => j > d.stap ? a + s.sec : a, restStap(d.stappen[d.stap], d.deel, nu)) + 7200) * 1000 }));
     }
     // hoe ver je bent in deze regel: de korte stukjes ervoor tellen mee. Of je te laat bent rekent de app zelf uit, met de klok van dat moment
-    const r = z.g.l[z.k], v = r.j.reduce((a, j) => a + (j < d.stap ? d.stappen[j].sec : j === d.stap ? d.stappen[j].sec * d.deel : 0), 0); A.routeStap(z.k, r.sec ? Math.min(1, v / r.sec) : 0, z.vast);
+    const r = z.g.l[z.k], v = r.j.reduce((a, j) => a + (j < d.stap ? d.stappen[j].sec : j === d.stap ? d.stappen[j].sec * d.deel : 0), 0), s = d.stappen[r.i], vo = s.wacht ? voor(r, d.stappen) : 0, deel = r.sec ? Math.min(1, v / r.sec) : 0;
+    A.routeStap(z.k, !s.wacht ? deel : d.stap === r.i ? vo + d.deel * (1 - vo) : Math.min(deel, vo), z.vast); // bij een lift hoe ver je op de lijn bent, want daar loopt de tijd niet gelijk mee op
   }
   function telefoonWeg() { if (naarApp) { naarApp = null; A.routeWeg(); } }
 

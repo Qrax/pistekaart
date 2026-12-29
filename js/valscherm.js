@@ -7,13 +7,14 @@ import { APP, GROEP } from './config.js';
 import { G, nood as stuurNood, samenvoegen } from './groep.js';
 import { Val, REGEL, inLift } from './vallen.js';
 import { ml } from './kaart.js';
+import { maakValkaart, balkZin, heeftPlek, ruim } from './valkaart.js';
 
 const TEL = 30, OUD = 3 * 3600e3, tijd = t => klok(new Date(t * 1000));
 const ander = d => { const b = haal('dagbron', {})[d]; return b && !b.d; }; // de hele dag komt uit een andere app: daar telde niemand vallen
 const plekTekst = ll => `${ll[1].toFixed(5)}, ${ll[0].toFixed(5)}`; // breedte eerst, zoals hulpdiensten het vragen
 
 export function maakVallen(x) {
-  const { $, D, S, Spoor, map, samen, spoorAan, toon, toonDag, melding, schakel, knopA, tip, kop, maat, pas, zetHalf, midden, merk, tabAan, dagNaam, kmu, volgUit, bladOp } = x;
+  const { $, D, S, Spoor, map, samen, spoorAan, toon, toonDag, melding, schakel, knopA, tip, kop, maat, pas, zetHalf, midden, merk, tabAan, dagNaam, kmu, volgUit, bladOp, zetLaag, dagPas } = x;
   const V = { tel: true, alarm: false, ...haal('valkeuze', {}) }, brug = APP ? window.PistekaartApp : null, vandaag = () => dag(new Date());
 
   // ---------- bewaren: per dag r = gemeten [t, lengte, breedte, hoogte, klap in g, graden gedraaid, snelheid ervoor, erna], lift = daarvan in de lift, weg = "geen val", bij = zelf toegevoegd [t, lengte, breedte]
@@ -26,31 +27,56 @@ export function maakVallen(x) {
   const wis = d => zet(d, { r: [], bij: [] });
   const naarTotaal = d => { const s = haal('dagsom', {}); if (!s[d]) return; s[d].val = lijst(d).length; bewaar('dagsom', s); samen.opDag(d, s[d]); }; // na zelf verbeteren
   const keer = n => n === 1 ? '1 keer gevallen' : `${n} keer gevallen`, tekst = d => { const n = lijst(d).length; return n ? n === 1 ? ', 1 val' : `, ${n} vallen` : ''; };
-  const som = l => { const n = l.reduce((a, d) => a + lijst(d).length, 0); return n ? `<div class="groep"><div class="rij stil">${teken}<span class="m"><b>${keer(n)}</b><small>Op ${l.length === 1 ? 'deze dag' : `deze ${l.length} dagen`}</small></span></div></div>` : ''; };
-  const teken = `<span class="bord vk" style="--k:#c2410c">${icoon('val')}</span>`, plekVan = q => q[1] ? samen.waar([q[1], q[2]]) : 'plek onbekend';
+  const som = l => { inBeeld = l; const v = l.flatMap(lijst), n = v.length, in_ = `${teken}<span class="m"><b>${keer(n)}</b><small>`; return !n ? '' : `<div class="groep">${v.some(heeftPlek) ? `<button class="rij pijl" data-do="valalle">${in_}Bekijk waar, op de kaart</small></span></button>` : `<div class="rij stil">${in_}Op ${l.length === 1 ? 'deze dag' : `deze ${l.length} dagen`}</small></span></div>`}</div>`; };
+  const teken = `<span class="bord vk" style="--k:#c2410c">${icoon('val')}</span>`, plekVan = q => heeftPlek(q) ? samen.waar([q[1], q[2]]) : 'plek onbekend';
 
   // ---------- het blok in Mijn dag, met de punten op de kaart
-  let punten = [], openD = false;
+  let openD = false, inBeeld = null; const aantal = d => { const n = lijst(d).length; return n || V.tel && !ander(d) ? n : undefined; };
+  const alleVallen = () => (inBeeld || Object.keys(alles())).flatMap(lijst).sort((a, b) => a[0] - b[0]), K = maakValkaart({ ml, map, melding, pas, zetLaag, bladOp, kmu, dagNaam, dagPas, plek: plekVan, lijst: () => bladOp() === 'vallen' ? alleVallen() : lijst(Spoor.dag) });
+  // de smalle balk van Mijn dag, voor als het blad laag staat
+  const dagBalk = (d, af) => { uitApp(d); return K.balk({ naam: d === vandaag() ? 'Mijn dag' : dagNaam(d), zin: balkZin(af, aantal(d)), n: lijst(d).filter(heeftPlek).length, terug: 'Hele dag', alles: dagPas }); };
+  const valRij = (q, los) => `<b>${tijd(q[0])}, ${esc(plekVan(q))}</b><small>${q.length > 3 ? `Je reed ongeveer ${kmu(q[6])}` : 'Zelf toegevoegd'}</small>`;
+  // alle vallen van je reis op een kaart, met de lijst eronder
+  function toonAlle(stil) {
+    const l = alleVallen(), p = l.filter(heeftPlek), ds = [...new Set(l.map(q => dag(new Date(q[0] * 1000))))].reverse(), naam = 'Waar je viel'; if (!l.length) return x.dagen(); const past = () => p.length && pas(ruim(p.map(q => [q[1], q[2]])), 15); if (!S.terug?.blijf) S.terug = { naam: 'Alle dagen', doe: x.dagen }; tabAan('dag');
+    toon(`<h2 class="hb">${naam}</h2>${K.balk({ naam, zin: `${balkZin(null, l.length)} op ${ds.length === 1 ? '1 dag' : ds.length + ' dagen'}`, n: p.length, terug: 'Toon vallen', alles: past, dag: q => dag(new Date(q[0] * 1000)) })}<p class="bij">Tik op een val om hem op de kaart te zien.</p>
+      ${ds.map(d => `<h3 class="kopje">${dagNaam(d)}</h3><div class="groep">${l.filter(q => dag(new Date(q[0] * 1000)) === d).map(q => `<button class="rij" data-do="valzie:${esc(q[0])}">${teken}<span class="m">${valRij(q)}</span></button>`).join('')}</div>`).join('')}`, { id: 'vallen' });
+    K.teken(l); zetLaag(); if (stil !== true) past();
+  }
   function bij(d) {
-    const e = $('#dagval'); uitApp(d); const l = lijst(d), nu = d === vandaag(); punten.forEach(m => m.remove());
-    punten = l.filter(q => q[1]).map(q => { const b = document.createElement('button'); b.className = 'valpunt'; b.dataset.do = 'valzie:' + q[0]; b.innerHTML = icoon('val'); b.setAttribute('aria-label', 'Val om ' + tijd(q[0])); return new ml.Marker({ element: b }).setLngLat([q[1], q[2]]).addTo(map); });
+    const e = $('#dagval'); uitApp(d); const l = lijst(d), nu = d === vandaag(); K.teken(l);
     if (!e || !nu && !Spoor.p?.length && !l.length) return;
     e.innerHTML = `<div class="groep"><details${openD ? ' open' : ''}><summary class="rij">${teken}<span class="m"><b>${l.length ? keer(l.length) : nu && !V.tel ? 'Vallen tellen staat uit' : ander(d) ? 'Vallen zijn niet geteld' : 'Geen val geteld'}</b>${l.length ? `<small>${l.length === 1 ? 'Om' : 'Laatste om'} ${tijd(l.at(-1)[0])}, ${esc(plekVan(l.at(-1)))}</small>` : ''}</span></summary>
-      ${l.map(q => `<div class="rij valrij"><button class="m" data-do="valzie:${esc(q[0])}"><b>${tijd(q[0])}, ${esc(plekVan(q))}</b><small>${q.length > 3 ? `Je reed ongeveer ${kmu(q[6])}` : 'Zelf toegevoegd'}</small></button><button class="weghaal" data-do="valweg:${esc(q[0])}">Geen val</button></div>`).join('')}
+      ${l.map(q => `<div class="rij valrij"><button class="m" data-do="valzie:${esc(q[0])}">${valRij(q)}</button><button class="weghaal" data-do="valweg:${esc(q[0])}">Geen val</button></div>`).join('')}
       <button class="rij pijl" data-do="valbij"><span class="bord vk" style="--k:#8e8e93">${icoon('plus')}</span><span class="m"><b>Val toevoegen</b></span></button>
-      <button class="rij pijl" data-do="valkeuze"><span class="bord vk" style="--k:#8e8e93">${icoon('let')}</span><span class="m"><b>Tellen en alarm</b></span><span class="r">Alarm ${V.alarm ? 'aan' : 'uit'}</span></button></details></div>`;
+      <button class="rij pijl" data-do="valkeuze"><span class="bord vk" style="--k:#8e8e93">${icoon('let')}</span><span class="m"><b>Tellen en alarm</b></span><span class="r">Alarm ${V.alarm ? 'aan' : 'uit'}</span></button></details>${l.some(heeftPlek) ? `<button class="rij pijl" data-do="valkaart"><span class="bord vk" style="--k:#0071e3">${icoon('kaart')}</span><span class="m"><b>${l.length === 1 ? 'Bekijk hem op de kaart' : 'Bekijk ze op de kaart'}</b></span></button>` : ''}</div>`;
     $('details', e).addEventListener('toggle', q => { openD = q.target.open; });
   }
-  const zoek = t => lijst(Spoor.dag).find(q => q[0] === +t), ververs = () => { if (bladOp() === 'dag') bij(Spoor.dag); };
+  const ververs = () => { if (bladOp() === 'dag') bij(Spoor.dag); };
+  // zelf een val toevoegen: tik op je lijn waar het was, of kies de tijd
+  let keus = null; // { l: de keren dat je langs de aangetikte plek kwam, i: welke }
   function toonBij() {
-    const d = Spoor.dag, p = Spoor.p || [], t = d === vandaag() && (spoorAan() || !p.length) ? Date.now() / 1000 : p.length ? p[p.length >> 1][0] : null;
-    toon(`<h2>Val toevoegen</h2><p class="bij na0">${dagNaam(d)}. De plek komt uit je bijgehouden lijn.</p><div class="groep invul"><label><span>Hoe laat ongeveer?</span><input id="valtijd" type="time" value="${t ? tijd(t) : '12:00'}"></label></div><div class="kn"><button class="k hoofd" data-do="valerbij">Voeg toe</button><button class="k" data-do="valterug">Annuleer</button></div>`, { id: 'valbij' });
+    const d = Spoor.dag, p = Spoor.p || [], t = d === vandaag() && (spoorAan() || !p.length) ? Date.now() / 1000 : p.length ? p[p.length >> 1][0] : null; keus = null;
+    toon(`<h2>Val toevoegen</h2><p class="bij na0" id="valwaar">${dagNaam(d)}. ${p.length > 1 ? 'Tik op je lijn waar je viel, of kies de tijd.' : 'De plek komt uit je bijgehouden lijn.'}</p><div id="valkeer"></div><div class="groep invul"><label><span>Hoe laat ongeveer?</span><input id="valtijd" type="time" value="${t ? tijd(t) : '12:00'}"></label></div><div class="kn"><button class="k hoofd" data-do="valerbij">Voeg toe</button><button class="k" data-do="valterug">Annuleer</button></div>`, { id: 'valbij' });
+    $('#valtijd').addEventListener('input', () => { keus = null; bijVers(); });
+  }
+  // van kloktijd in de Alpen naar seconden: eerst schatten, dan het verschil goedzetten
+  function bijMoment() {
+    const m = /^(\d\d):(\d\d)$/.exec($('#valtijd').value); if (!m) return null; const q = keus?.l[keus.i], d = Spoor.dag, p = Spoor.p || [], wil = +m[1] * 60 + +m[2]; if (q) return { t: q[0], ll: [q[1], q[2]] };
+    let t = Date.parse(d + 'T00:00Z') / 1000 + wil * 60; const [u, mi] = tijd(t).split(':').map(Number); t -= ((u * 60 + mi - wil + 2160) % 1440 - 720) * 60;
+    const b = p.reduce((a, q) => !a || Math.abs(q[0] - t) < Math.abs(a[0] - t) ? q : a, null); return { t, ll: b && Math.abs(b[0] - t) < 300 ? [b[1], b[2]] : S.gps && Math.abs(S.gps.t / 1000 - t) < 300 ? S.gps.ll : null };
+  }
+  function bijVers() {
+    const m = bijMoment(), l = keus?.l || []; K.prik(m?.ll); $('#valwaar').textContent = !m ? 'Kies een tijd.' : `${dagNaam(Spoor.dag)} om ${tijd(m.t)}, ${m.ll ? samen.waar(m.ll) : 'plek onbekend'}`;
+    $('#valkeer').innerHTML = l.length > 1 ? `<p class="bij na">Je kwam hier ${l.length} keer langs. Welke keer viel je?</p><div class="dagen">${l.map((q, i) => `<button class="opt" data-do="valkeer:${i}" aria-pressed="${i === keus.i}">${tijd(q[0])}</button>`).join('')}</div>` : '';
+  }
+  // een tik op de kaart terwijl Val toevoegen open is. Geeft true als hij hier hoort, dan doet de kaart er verder niets mee
+  function wijs(e) {
+    const p = Spoor.p || []; if (bladOp() !== 'valbij' || p.length < 2) return false; const l = K.tik(e, p).slice(0, 8); if (!l.length) { melding('Tik op de paarse of grijze lijn van je dag.'); return true; }
+    const eerst = l[0]; l.sort((a, b) => a[0] - b[0]); keus = { l, i: l.indexOf(eerst) }; $('#valtijd').value = tijd(eerst[0]); zetHalf(); bijVers(); pas([[eerst[1], eerst[2]]], Math.max(14.5, Math.min(16.5, map.getZoom()))); return true;
   }
   function erbij() {
-    const m = /^(\d\d):(\d\d)$/.exec($('#valtijd').value); if (!m) return melding('Kies een tijd.'); const d = Spoor.dag, p = Spoor.p || [], wil = +m[1] * 60 + +m[2];
-    // van kloktijd in de Alpen naar seconden: eerst schatten, dan het verschil goedzetten
-    let t = Date.parse(d + 'T00:00Z') / 1000 + wil * 60; const [u, mi] = tijd(t).split(':').map(Number); t -= ((u * 60 + mi - wil + 2160) % 1440 - 720) * 60; if (t > Date.now() / 1000 + 60) return melding('Die tijd moet nog komen.');
-    const b = p.reduce((a, q) => !a || Math.abs(q[0] - t) < Math.abs(a[0] - t) ? q : a, null), ll = b && Math.abs(b[0] - t) < 300 ? [b[1], b[2]] : S.gps && Math.abs(S.gps.t / 1000 - t) < 300 ? S.gps.ll : [0, 0], n = van(d); while ([...n.r, ...n.bij].some(q => q[0] === t)) t++;
+    const m = bijMoment(); if (!m) return melding('Kies een tijd.'); let { t } = m; const d = Spoor.dag, ll = m.ll || [0, 0], n = van(d); if (t > Date.now() / 1000 + 60) return melding('Die tijd moet nog komen.'); while ([...n.r, ...n.bij].some(q => q[0] === t)) t++;
     zet(d, { ...n, bij: [...n.bij, [t, +ll[0].toFixed(6), +ll[1].toFixed(6)]] }); openD = true; naarTotaal(d); toonDag();
   }
   function weg(t) { t = +t; const d = Spoor.dag, was = van(d), zelf = was.bij.some(q => q[0] === t); zet(d, zelf ? { ...was, bij: was.bij.filter(q => q[0] !== t) } : { ...was, weg: [...was.weg, t] }); ververs(); naarTotaal(d); melding('Deze val telt niet meer mee.', 'Terug', () => { zet(d, was); ververs(); naarTotaal(d); }); }
@@ -134,10 +160,10 @@ export function maakVallen(x) {
   addEventListener('online', verstuur); loopt(spoorAan());
 
   const DOE = {
-    valzie: t => { const q = zoek(t); if (!q?.[1]) return; zetHalf(); pas([[q[1], q[2]]], 16); }, valweg: weg, valbij: toonBij, valerbij: erbij, valterug: () => { openD = true; toonDag(); }, valkeuze: toonKeuze,
+    valzie: async t => { if (!['dag', 'vallen'].includes(bladOp()) && await toonDag() === false) return; K.kies(t); }, valkaart: () => { zetLaag(); K.zoom(true); }, valzoom: () => K.zoom(), valalle: toonAlle, valkeer: i => { keus.i = +i; const q = keus.l[+i]; $('#valtijd').value = tijd(q[0]); bijVers(); }, valweg: weg, valbij: toonBij, valerbij: erbij, valterug: () => { openD = true; toonDag(); }, valkeuze: toonKeuze,
     valzet: k => { V[k] = !V[k]; bewaar('valkeuze', V); naarApp(); loopt(spoorAan()); toonKeuze(); }, valscherm: () => brug?.valSta?.(),
     valproef: () => { if (brug?.valProef) return brug.valProef(); begin({ t: Date.now(), ll: S.gps?.ll || null, acc: Math.round(S.gps?.acc || 0), proef: true }); }, valoke: klaar, valhulp: () => { if (A) over_(); }, noodzie: toonNood,
     noodweg: async () => { try { await stuurNood(null); melding('Weggehaald. Fijn dat het goed gaat.'); await verversGroep(); } catch { melding('Geen verbinding. Probeer het zo nog eens.'); } },
   };
-  return { DOE, bij, reken, wis, tekst, som, loopt, gps, aantal: d => { const n = lijst(d).length; return n || V.tel && !ander(d) ? n : undefined; } };
+  return { DOE, bij, reken, wis, tekst, som, loopt, gps, aantal, balk: dagBalk, wijs, toonAlle, blad: K.blad, laag: K.laag, los: K.los, gepast: K.past };
 }
