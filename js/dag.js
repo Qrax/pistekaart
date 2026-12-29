@@ -7,11 +7,14 @@ const MAXFOUT = 40, DREMPEL = 30, CEL = .003;
 export const leesPunten = t => (t || '').split('\n').map(r => r.split(',').map(Number)).filter(r => r.length >= 6 && r.every(Number.isFinite));
 
 export function schoon(p) {
-  const uit = [];
+  let uit = [], los = []; const kan = (v, q) => afstand([v[1], v[2]], [q[1], q[2]]) <= 45 * (q[0] - v[0]);
   for (const q of [...p].sort((a, b) => a[0] - b[0])) {
     if (q[3] > MAXFOUT) continue; const v = uit.at(-1);
-    if (v) { const dt = q[0] - v[0]; if (dt < 1) continue; if (afstand([v[1], v[2]], [q[1], q[2]]) / dt > 45) continue; }
-    uit.push(q);
+    if (v && q[0] - v[0] < 1) continue;
+    if (!v || kan(v, q)) { uit.push(q); los = []; continue; }
+    // te ver weg. Kloppen er vijf achter elkaar wel met elkaar, dan zat de meting ervoor fout, zoals een eerste plek heel ergens anders
+    const w = los.at(-1); if (!w || !kan(w, q)) los = [q]; else if (q[0] - w[0] >= 1) los.push(q); if (los.length < 5) continue;
+    for (let k = 1; k < 5; k++) if (uit.length === k || uit.length > k && kan(uit.at(-1 - k), los[0])) { uit = [...uit.slice(0, -k), ...los]; los = []; break; }
   }
   return uit;
 }
@@ -49,8 +52,10 @@ function stukken(h) {
   return k.slice(1).map((b, i) => [k[i], b]).filter(([a, b]) => b > a && Math.abs(h[b] - h[a]) >= DREMPEL * .8);
 }
 
+// aan een stuk door; verwerkStap doet hetzelfde met adempauzes ertussen, voor inStukjes in plan.js
+export function verwerk(...a) { const g = verwerkStap(...a); let r; do r = g.next(); while (!r.done); return r.value; }
 // p: schone punten, h: hoogte per punt, D: {pd, liften}
-export function verwerk(p, h, D, zp = new Zoeker(D.pd.wegen.map(w => ({ id: w.p, c: w.c }))), zl = new Zoeker(D.liften.map(l => ({ id: l.id, c: l.c })))) {
+export function* verwerkStap(p, h, D, zp = new Zoeker(D.pd.wegen.map(w => ({ id: w.p, c: w.c }))), zl = new Zoeker(D.liften.map(l => ({ id: l.id, c: l.c })))) {
   const n = p.length, leeg = { delen: [], afdalingen: 0, liften: 0, daal: 0, m: 0, top: 0, sec: 0, pistes: [], van: p[0]?.[0], tot: p.at(-1)?.[0] };
   if (n < 5) return leeg;
   // hoogte glad maken over een kwart minuut
@@ -66,8 +71,9 @@ export function verwerk(p, h, D, zp = new Zoeker(D.pd.wegen.map(w => ({ id: w.p,
     if (ver < .75 || x.d / x.n > 18 || (neer && !l.beide) || tempo < .55) return; // te snel voor de lift: dan was het de piste eronder
     ritten.push({ id, a: x.a, b: x.b, neer, d: x.d / x.n });
   };
+  yield;
   for (let i = 0; i < n; i++) {
-    const hier = zl.bij([p[i][1], p[i][2]], 32);
+    if (!(i & 127)) yield; const hier = zl.bij([p[i][1], p[i][2]], 32);
     for (const [id, q] of hier) {
       const x = open.get(id); if (!x) { open.set(id, { a: i, b: i, s0: q.s, s1: q.s, n: 1, d: q.d, r: 0, mis: 0 }); continue; }
       const stap = q.s - x.s1; if (!x.r && Math.abs(q.s - x.s0) > 60) x.r = Math.sign(q.s - x.s0);
@@ -100,7 +106,7 @@ export function verwerk(p, h, D, zp = new Zoeker(D.pd.wegen.map(w => ({ id: w.p,
     delen.push({ soort: 'af', a, b, t0: p[a][0], t1: p[b][0], h0: Math.round(g[a]), h1: Math.round(g[b]), m: Math.round(m), top, sec, pistes });
   };
   let vanaf = 0;
-  for (const r of kabels) { vrij(vanaf, r.a); delen.push({ soort: 'lift', lift: r.id, neer: r.neer, a: r.a, b: r.b, t0: p[r.a][0], t1: p[r.b][0], h0: Math.round(g[r.a]), h1: Math.round(g[r.b]) }); vanaf = r.b; }
+  for (const r of kabels) { vrij(vanaf, r.a); yield; delen.push({ soort: 'lift', lift: r.id, neer: r.neer, a: r.a, b: r.b, t0: p[r.a][0], t1: p[r.b][0], h0: Math.round(g[r.a]), h1: Math.round(g[r.b]) }); vanaf = r.b; }
   vrij(vanaf, n - 1);
   const af = delen.filter(x => x.soort === 'af');
   // wachten bij de lift: hoe lang je vlak voor vertrek binnen 70 meter van het instappunt was

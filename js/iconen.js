@@ -15,6 +15,7 @@ const P = {
   eten: '<path d="M7 3v5.2a2.5 2.5 0 0 0 5 0V3M9.5 3v18M17.5 21V3c-2.2 1-3.2 4.2-3.2 8.2h3.2"/>',
   sneeuw: '<path d="M12 2.5v19M3.8 7.2l16.4 9.6M20.2 7.2L3.8 16.8M9.5 4l2.5 2.4L14.5 4M9.5 20l2.5-2.4 2.5 2.4M3.6 10.6l3.3-1L6 6.2M20.4 13.4l-3.3 1 .9 3.4M20.4 10.6l-3.3-1 .9-3.4M3.6 13.4l3.3 1-.9 3.4"/>',
   gondel: '<path d="M3 5.2l18-2.6M12 4v4.2"/><rect x="4.5" y="8.2" width="15" height="11.8" rx="3"/><path d="M4.5 14h15M12 8.2V20"/>',
+  kabelspoor: '<path d="M2.5 21.5l19-9"/><path d="M5 5.5l12-2.6a1.6 1.6 0 0 1 2 1.6v6.6L5 17.6z"/><path d="M5 11.6l14-4.6M12 4.1v10.4"/>',
   kabelbaan: '<path d="M3 5.2l18-2.6M12 4v4.2"/><rect x="3" y="8.2" width="18" height="11.8" rx="2"/><path d="M3 14h18M9 8.2V20M15 8.2V20"/>',
   stoeltjeslift: '<path d="M3 5.2l18-2.6M12 4v7"/><path d="M5 11v6h14v-6M5 11h14M8 17v4M16 17v4"/>',
   maan: '<path d="M20 14.2A8.3 8.3 0 1 1 9.8 4a6.7 6.7 0 0 0 10.2 10.2z"/>',
@@ -38,7 +39,7 @@ const P = {
   lopen: '<circle cx="13" cy="4.3" r="1.8"/><path d="M12.4 8l-1.6 6 3.4 3 .8 4.5M10.8 14l-1.4 3.6-3 3.4M12.4 8l-4 2-1 3.4M12.6 8.6l2 3 3.4 1"/>',
   camera: '<rect x="3" y="6.5" width="18" height="13" rx="2.5"/><circle cx="12" cy="13" r="3.6"/><path d="M8 6.5l1.4-2.5h5.2L16 6.5"/>',
   info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.6h.01"/>', huis: '<path d="M4 11l8-7 8 7v9.5h-5.5V15h-5v5.5H4z"/>',
-  offline: '<path d="M12 4v10M8 10.5l4 4 4-4M5 19.5h14"/>', let: '<path d="M12 4l9 16H3zM12 10v4.6M12 17.4h.01"/>', plus: '<path d="M12 5v14M5 12h14"/>', weg: '<path d="M5 7h14M9.5 7V4.5h5V7M7 7l1 13h8l1-13"/>',
+  offline: '<path d="M12 4v10M8 10.5l4 4 4-4M5 19.5h14"/>', let: '<path d="M12 4l9 16H3zM12 10v4.6M12 17.4h.01"/>', plus: '<path d="M12 5v14M5 12h14"/>', val: '<circle cx="6.6" cy="7" r="2.1"/><path d="M9.4 10.6l4.6 2 4.6-2.8M14 12.6l-3.8 4.6M14 12.6l5 3.4M3.5 20.5h17"/>', weg: '<path d="M5 7h14M9.5 7V4.5h5V7M7 7l1 13h8l1-13"/>',
   zon: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M18.7 5.3l-1.8 1.8M7.1 16.9l-1.8 1.8"/>',
   wolk: '<path d="M7.5 18.5a4.3 4.3 0 0 1-.4-8.6 5.6 5.6 0 0 1 10.8 1.3 3.7 3.7 0 0 1-.4 7.3z"/>',
   zonwolk: '<path d="M9.5 19.5a3.6 3.6 0 0 1-.3-7.2 4.7 4.7 0 0 1 9 1 3.2 3.2 0 0 1-.3 6.2zM6.2 11.4a3.7 3.7 0 1 1 6.3-3.6M8.8 1.8v1.6M2.6 8h1.6M4.4 3.6l1.1 1.1M14 3.6l-1.1 1.1"/>',
@@ -46,6 +47,11 @@ const P = {
   regen: '<path d="M7.5 14a4 4 0 0 1-.4-8 5.3 5.3 0 0 1 10.3 1.2 3.4 3.4 0 0 1-.4 6.8zM8.5 17l-1 3M12.5 17l-1 3M16.5 17l-1 3"/>',
   mist: '<path d="M4 7h12M7 11h13M4 15h13M8 19h11"/>', wind: '<path d="M3 9h11a2.8 2.8 0 1 0-2.7-3.6M3 13h15a2.8 2.8 0 1 1-2.7 3.6M3 17h7"/>',
 };
+P.beker = '<path d="M8 4h8v5.5a4 4 0 0 1-8 0zM8 5.6H4.6c0 3 1.3 4.7 3.6 4.9M16 5.6h3.4c0 3-1.3 4.7-3.6 4.9M12 13.5V17M10 17h4M8.5 20h7"/>';
+P.mic = '<rect x="9" y="2.8" width="6" height="11.4" rx="3"/><path d="M5.4 11.2a6.6 6.6 0 0 0 13.2 0M12 17.8v3.4M8.6 21.2h6.8"/>';
+P.vlieg = '<circle cx="5.7" cy="6.3" r="2.8"/><circle cx="18.3" cy="6.3" r="2.8"/><circle cx="5.7" cy="17.7" r="2.8"/><circle cx="18.3" cy="17.7" r="2.8"/><path d="M7.7 8.3l2.2 2.2M16.3 8.3l-2.2 2.2M7.7 15.7l2.2-2.2M16.3 15.7l-2.2-2.2"/><rect x="9.4" y="9.4" width="5.2" height="5.2" rx="1.6"/>';
+P.pauze = '<path d="M8.6 5.5v13M15.4 5.5v13"/>';
+P.bel = '<path d="M6.2 16.6c1-1.2 1.4-2.6 1.4-4.6v-1.6a4.4 4.4 0 0 1 8.8 0V12c0 2 .4 3.4 1.4 4.6zM10.2 19.4a2 2 0 0 0 3.6 0M12 6V4.4"/>';
 export const icoon = (n, k = '') => `<svg class="ic ${k}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || P.info}</svg>`;
 
 const beeld = (svg, w, h) => new Promise((ok, mis) => { const i = new Image(w, h); i.onload = () => ok(i); i.onerror = mis; i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });
@@ -57,7 +63,7 @@ function speld(naam, bg, fg, rand, vorm, kruis) {
 export async function kaartBeelden(map) {
   const zet = async (id, svg, w, h, o = { pixelRatio: 3 }) => { const i = await beeld(svg, w * 3, h * 3); if (!map.hasImage(id)) map.addImage(id, i, o); };
   const l = [];
-  for (const n of ['gondel', 'kabelbaan', 'stoeltjeslift', 'sleeplift', 'touwlift', 'loopband']) {
+  for (const n of ['gondel', 'kabelbaan', 'kabelspoor', 'stoeltjeslift', 'sleeplift', 'touwlift', 'loopband']) {
     l.push(zet('l-' + n + '-dn', speld(n, '#39424f', '#a9b4c4', '#8492a6', 'vak', true), 26, 26)); // dicht, op de donkere kaart
     l.push(zet('l-' + n, speld(n, ink, '#fff', '#fff', 'vak'), 26, 26), zet('l-' + n + '-d', speld(n, '#a3abb8', '#fff', '#fff', 'vak', true), 26, 26));
   }
@@ -67,5 +73,8 @@ export async function kaartBeelden(map) {
   l.push(zet('p-top-n', `<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 12 12"><path d="M6 2l4.6 8H1.4z" fill="#d5deeb" stroke="#0b111c" stroke-width="1.2"/></svg>`, 12, 12));
   l.push(zet('pijl', `<svg xmlns="http://www.w3.org/2000/svg" width="42" height="42" viewBox="0 0 14 14"><path d="M4.4 2.8L9.4 7l-5 4.2" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>`, 14, 14));
   l.push(zet('rpijl', `<svg xmlns="http://www.w3.org/2000/svg" width="66" height="66" viewBox="0 0 22 22"><path d="M5 3.4L18.4 11 5 18.6 8 11z" fill="#1d1d1f" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>`, 22, 22));
+  // een vorm per kleur, voor wie rood en groen slecht uit elkaar houdt
+  const vorm = { groen: ['#1f9d4d', '<circle cx="9" cy="9" r="6"/>'], blauw: ['#0a6ae0', '<rect x="3.6" y="3.6" width="10.8" height="10.8" rx="1.6"/>'], rood: ['#d3142a', '<path d="M9 2.6l7 12.2H2z"/>'], zwart: ['#1c1c1e', '<path d="M9 1.6L16.4 9 9 16.4 1.6 9z"/>'] };
+  for (const [n, [k, p]] of Object.entries(vorm)) l.push(zet('t-' + n, `<svg xmlns="http://www.w3.org/2000/svg" width="54" height="54" viewBox="0 0 18 18"><g fill="${k}" stroke="#fff" stroke-width="1.9" stroke-linejoin="round">${p}</g></svg>`, 18, 18));
   await Promise.all(l);
 }

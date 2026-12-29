@@ -2,11 +2,25 @@
 <html lang="nl">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-X8BGyNmILpOA/rMd11YUxBXZoKVGHWabhMchHb7GRY4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' blob: data: https://piste.koelman.dev https://groep.koelman.dev https://raw.githubusercontent.com https://api.open-meteo.com https://tourism.api.opendatahub.com http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Pistekaart Portes du Soleil</title>
 <meta name="description" content="Pistes, liften, stand en eten in Portes du Soleil. Werkt zonder internet.">
 <meta name="theme-color" content="#f2f2f7">
 <script>
+// cookies geblokkeerd: dan gooit localStorage een fout. De kaart onthoudt dan alles zolang hij open is
+try { if (!localStorage) throw 0; localStorage.getItem('pk'); } catch {
+  class Even { getItem(k) { return Object.prototype.hasOwnProperty.call(this, k) ? this[k] : null; } setItem(k, v) { this[k] = String(v); } removeItem(k) { delete this[k]; } }
+  window.GEENOPSLAG = true; Object.defineProperty(window, 'localStorage', { value: new Even(), configurable: true });
+}
+// een bestand dat niet aankomt of een te oude browser: zeg het, in plaats van eeuwig 'Kaart laden'
+window.laadFout = e => {
+  const b = document.getElementById('begin'); if (!b || b.classList.contains('weg') || b.querySelector('button')) return; clearTimeout(window.laadLang); const t = String(e?.message || e || '');
+  b.querySelector('p').textContent = e instanceof SyntaxError || /SyntaxError/.test(t) ? 'Deze browser is te oud voor de kaart. Werk je telefoon of browser bij.' : /webgl/i.test(t) ? 'Deze browser kan de kaart niet tekenen. Probeer Safari of Chrome.' : 'De kaart wil niet laden. Heb je even internet?';
+  const k = document.createElement('button'); k.className = 'k hoofd'; k.textContent = 'Probeer opnieuw'; k.onclick = () => location.reload(); b.append(k);
+};
+addEventListener('error', e => { if (e.target === window) laadFout(e.error || e.message); else if (e.target?.tagName === 'SCRIPT') laadFout(); }, true);
+window.laadLang = setTimeout(() => { const p = document.querySelector('#begin:not(.weg) p'); if (p) p.textContent = 'Kaart laden. Je internet is traag, de eerste keer duurt dan even.'; }, 12000);
 // licht of donker staat al goed voor het eerste beeld; de keuze zit onder Kaartlagen
 (() => {
   let k = 'auto'; try { k = JSON.parse(localStorage.getItem('pk.thema')) || 'auto'; } catch { /* geen opslag */ }
@@ -17,6 +31,24 @@
     try { window.PistekaartApp?.thema?.(k, d); } catch { /* oudere app */ } dispatchEvent(new CustomEvent('thema', { detail: d })); return k;
   };
   m.addEventListener?.('change', () => zetThema()); zetThema();
+})();
+// lettergrootte: met de telefoon mee of zelf gekozen onder Kaartlagen. --g is de maat waar stijl.css alle letters mee vermenigvuldigt
+(() => {
+  let k = 'auto'; try { k = JSON.parse(localStorage.getItem('pk.letters')) || 'auto'; } catch { /* geen opslag */ }
+  const w = document.documentElement, VAST = { gewoon: 1, groot: 1.2, extra: 1.4 };
+  const meet = css => { const e = document.createElement('i'); e.style.cssText = css; w.append(e); const m = parseFloat(getComputedStyle(e).fontSize); e.remove(); return m; };
+  const telefoon = () => {
+    try {
+      const a = window.PistekaartApp, n = navigator; if (a?.letters) return a.letters(); // oudere app: die kent dit niet
+      if ((/iPhone|iPad|iPod/.test(n.userAgent) || /Macintosh/.test(n.userAgent) && n.maxTouchPoints > 1) && CSS.supports('font', '-apple-system-body')) return meet('font:-apple-system-body') / 17;
+      return meet('font-size:calc(100px * env(preferred-text-scale, 1))') / 100; // Chrome op Android
+    } catch { return 1; }
+  };
+  window.zetLetters = nieuw => {
+    if (nieuw) k = nieuw; const g = Math.round(Math.min(1.5, Math.max(.9, VAST[k] || telefoon() || 1)) * 100) / 100, was = +w.style.getPropertyValue('--g') || 1; if (g === was) return g;
+    w.style.setProperty('--g', g); w.classList.toggle('ruim', g > 1.04); w.classList.toggle('ruimer', g > 1.25); dispatchEvent(new CustomEvent('letters', { detail: g })); return g;
+  };
+  addEventListener('pageshow', () => zetLetters()); document.addEventListener('visibilitychange', () => { if (!document.hidden) zetLetters(); }); zetLetters();
 })();
 </script>
 <meta name="robots" content="noindex">
@@ -37,7 +69,7 @@
 <header id="boven">
   <button id="zoekknop" class="zoekbalk glas" data-do="zoek"><span class="i" data-i="zoek"></span><span>Zoek piste, lift of eten</span></button>
   <button id="groepknop" class="glas" data-do="groep" aria-label="Groep"><span class="i" data-i="groep"></span></button>
-  <button id="standchip" class="chip glas" data-do="os:stand"><i class="stip"></i><span>Stand laden</span></button>
+  <button id="standchip" class="chip glas" data-do="vandaag" aria-label="Vandaag. Stand laden"><i class="stip"></i><b>Vandaag</b><span>Stand laden</span></button>
   <button id="huischip" class="chip glas" data-do="huis" hidden><i class="stip"></i><span></span></button>
   <button id="volgchip" class="chip glas" data-do="volg" hidden><i class="stip"></i><span></span></button>
   <button id="laadchip" class="chip laad glas" data-do="over" hidden><span></span></button>
@@ -48,6 +80,7 @@
   <div class="stapel glas">
     <button class="rk" data-do="filter" aria-label="Kaartlagen"><span class="i" data-i="lagen"></span></button>
     <button class="rk" id="k3d" data-do="3d" aria-label="Kaart kantelen" aria-pressed="false"><b>3D</b></button>
+    <button class="rk" id="kzon" data-do="zon" aria-label="Zon en schaduw" aria-pressed="false"><span class="i" data-i="zon"></span></button>
   </div>
   <button class="rk los glas" id="kgps" data-do="gps" aria-label="Mijn plek" aria-pressed="false"><span class="i" data-i="gps"></span></button>
 </div>

@@ -1,16 +1,17 @@
 // In de Android-app zit de hele kaart in de app zelf; die draait op dit vaste adres.
-export const APP = location.hostname === 'appassets.androidplatform.net';
+const hier = globalThis.location; // in node, bij de tests, is er geen adres
+export const APP = hier?.hostname === 'appassets.androidplatform.net';
 // Waar de actuele stand vandaan komt. De eerste die antwoordt wint; stand.json naast de site is de terugval.
 export const STAND = ['https://raw.githubusercontent.com/Qrax/pistekaart/stand/stand.json', ...(APP ? [] : ['./stand.json'])];
 export const APK = 'https://github.com/Qrax/pistekaart/releases/latest/download/pistekaart.apk';
 // Het adres dat in gedeelde links komt.
 export const SITE = 'https://piste.koelman.dev/';
-export const BASIS = APP ? SITE : location.origin + location.pathname;
+export const BASIS = APP || !hier ? SITE : hier.origin + hier.pathname;
 // De groepsserver. Bij testen op je eigen machine is dat test/server_groep.mjs.
-export const GROEP = location.hostname === '127.0.0.1' ? 'http://127.0.0.1:8932' : 'https://groep.koelman.dev';
+export const GROEP = hier?.hostname === '127.0.0.1' ? 'http://127.0.0.1:8932' : 'https://groep.koelman.dev';
 
 // Mag iedereen zelf een groep maken? Zelfde stand als MAKEN bij de groepsserver.
-export const MAKEN = false;
+export const MAKEN = true;
 
 // Inloggen met Google. Leeg = de knop is er niet. Zelfde waarde als GOOGLE_ID bij de groepsserver.
 export const GOOGLE_ID = '';

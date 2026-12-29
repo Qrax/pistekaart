@@ -18,7 +18,7 @@ export function maakGroepen(x, y) { // y: wat samen.js deelt: avatar, toonGroep,
   // nog niet in een groep
   function buiten() {
     toon(`<h2>Groep</h2>${G.eruit ? `<div class="groep rust">Je zit niet meer in ${esc(G.eruit)}. De groep is gewist, of je bent eruit gehaald. Alles op deze telefoon staat er nog.</div>` : leegte('groep', 'Samen op de piste', 'Zie waar iedereen is, maak samen een dagplan en vergelijk jullie dag. Alleen jullie groep kan erin.').replace('class="leegte"', 'class="leegte smal"')}
-      <div class="kn">${MAKEN ? '<button class="k hoofd" data-do="groepnieuw">Maak een groep</button>' : ''}<button class="k${MAKEN ? '' : ' hoofd'}" data-do="groepcode">Ik heb een code</button>${gknop('in', 'Inloggen met Google')}</div><p class="bij na mid">Kreeg je een link? Tik daarop, dan ben je er zo.</p>${andere()}
+      <div class="kn">${window.DEMO_CODE ? '<button class="k hoofd" data-do="demogroep">Doe mee met de demogroep</button>' : ''}${MAKEN ? `<button class="k${window.DEMO_CODE ? '' : ' hoofd'}" data-do="groepnieuw">Maak een groep</button>` : ''}<button class="k${MAKEN ? '' : ' hoofd'}" data-do="groepcode">Ik heb een code</button>${gknop('in', 'Inloggen met Google')}</div><p class="bij na mid">Kreeg je een link? Tik daarop, dan ben je er zo.</p>${andere()}
       <p class="bij na mid"><a href="privacy.html" target="_blank" rel="noopener">Wat we bewaren</a></p>`, { id: 'groep' });
   }
   // formulier voor een nieuwe groep of een nieuwe naam
@@ -29,7 +29,7 @@ export function maakGroepen(x, y) { // y: wat samen.js deelt: avatar, toonGroep,
     const fo = $('#' + id); fo.onsubmit = e => { e.preventDefault(); const leeg = [...fo.querySelectorAll('input')].find(i => !i.value.trim()); if (leeg) return leeg.focus(); een(async () => { const k = $('.hoofd', fo); k.disabled = true; try { await f(); } catch (e2) { mis(e2); } k.disabled = false; }); }; setTimeout(() => $('input', fo)?.focus({ preventScroll: true }), 350);
   }
   function nieuw() {
-    y.binnen(); S.nieuwBord = G.ik ? !!G.ik.bord : !!haal('route', {}).bord; form('groepmaak', 'Nieuwe groep', 'Daarna krijg je een link om rond te sturen.', veld('ngroep', 'Naam van de groep', 30, '', 'Bijvoorbeeld Wintersport') + veld('nnaam', 'Je voornaam', 20, G.ik?.naam || ''), 'Maak de groep', async () => { await groep.maak($('#ngroep').value, { naam: $('#nnaam').value, bord: !!S.nieuwBord }); S.netGemaakt = true; y.welkom(null, true); });
+    S.nieuwBord = G.ik ? !!G.ik.bord : !!haal('route', {}).bord; form('groepmaak', 'Nieuwe groep', 'Daarna krijg je een link om rond te sturen.', veld('ngroep', 'Naam van de groep', 30, '', 'Bijvoorbeeld Wintersport') + veld('nnaam', 'Je voornaam', 20, G.ik?.naam || ''), 'Maak de groep', async () => { await groep.maak($('#ngroep').value, { naam: $('#nnaam').value, bord: !!S.nieuwBord }); S.netGemaakt = true; y.welkom(null, true); });
   }
   function nieuweNaam() {
     S.nieuwBord = !!haal('route', {}).bord; form('groepnaam', 'Hoe heet je?', 'Zo ziet de groep je op de kaart.', veld('nnaam', 'Je voornaam', 20), 'Doe mee', async () => { const k = await groep.login(S.inlog, { naam: $('#nnaam').value, bord: !!S.nieuwBord }); y.welkom(k, true); });
@@ -53,16 +53,16 @@ export function maakGroepen(x, y) { // y: wat samen.js deelt: avatar, toonGroep,
     if (a.fout) return melding(a.fout, undefined, undefined, 8000); melding('Even kijken bij Google.', undefined, undefined, 12000);
     try {
       if (a.doel === 'koppel') { await groep.googleKoppel(a.token, a.geheim); melding('Google is gekoppeld.'); return y.toonGroep(); }
-      y.binnen(); const k = await groep.googleIn(a.token, a.geheim); if (!k) { melding('Dit Google-account zit nog in geen groep. Maak er een, of open de link van je groep en koppel daar Google.', undefined, undefined, 12000); return G.sleutel ? y.toonGroep() : buiten(); }
+      const k = await groep.googleIn(a.token, a.geheim); if (!k) { melding('Dit Google-account zit nog in geen groep. Maak er een, of open de link van je groep en koppel daar Google.', undefined, undefined, 12000); return G.sleutel ? y.toonGroep() : buiten(); }
       const n = 1 + groep.anders().length; melding(n > 1 ? `Welkom terug. Je zit in ${n} groepen.` : 'Welkom terug.'); y.welkom(k, false, true);
     } catch (e) { mis(e); if (G.sleutel) y.toonGroep(); else buiten(); }
   }
   const DOE = {
     groepnieuw: nieuw, groepikniet: nieuweNaam, nieuwbord: v => { S.nieuwBord = v === '1'; $('#nieuwbord').innerHTML = bordKeus(); }, nodiguit: nodig, stuurlink: () => x.deel(`Doe mee op de pistekaart. Tik op de link en kies je naam:\n${linkVan()}`), groepbeheer: beheer,
-    groepwissel: id => een(async () => { y.binnen(); try { await groep.wissel(+id); y.knop(); x.S.gps && groep.plek(x.S.gps, x.S.binnen, true); } catch (e) { mis(e); } y.toonGroep(); }),
+    groepwissel: id => een(async () => { const t = setTimeout(() => melding('Even wisselen van groep.', undefined, undefined, 12000), 900); try { await groep.wissel(+id); y.knop(); x.S.gps && groep.plek(x.S.gps, x.S.binnen, true); } catch (e) { mis(e); } finally { clearTimeout(t); } y.toonGroep(); }),
     lidweg: async id => { const m = G.stand?.leden.find(q => q.id === +id); if (!m || !await vraag(`${m.naam} weghalen?`, 'Plannen en dagtotalen van diegene verdwijnen uit de groep. De oude link werkt daarna niet meer; je krijgt een nieuwe.', { ok: 'Haal weg', gevaar: true })) return; een(async () => { try { await groep.lidWeg(+id); melding(`${m.naam} is uit de groep.`, 'Nieuwe link', nodig, 9000); beheer(); } catch (e) { mis(e); } }); },
     groepweg: async () => { if (!await vraag('Hele groep wissen?', 'Plekken, plannen en dagtotalen van iedereen in deze groep verdwijnen. Dit kan niet terug.', { ok: 'Wis', gevaar: true })) return; een(async () => { try { await groep.groepWeg(); melding('De groep is gewist.'); y.toonGroep(); } catch (e) { mis(e); } }); },
-    google: doel => { if (!navigator.onLine) return melding('Daar is internet voor nodig.'); y.binnen(); google.begin(doel); }, googlelos: async () => { if (!await vraag('Google ontkoppelen?', 'Op een nieuwe telefoon log je dan weer in met de link van de groep.', { ok: 'Ontkoppel' })) return; try { await groep.googleLos(); } catch (e) { mis(e); } y.toonGroep(true); },
+    google: doel => { if (!navigator.onLine) return melding('Daar is internet voor nodig.'); google.begin(doel); }, googlelos: async () => { if (!await vraag('Google ontkoppelen?', 'Op een nieuwe telefoon log je dan weer in met de link van de groep.', { ok: 'Ontkoppel' })) return; try { await groep.googleLos(); } catch (e) { mis(e); } y.toonGroep(true); },
   };
   return { DOE, buiten, onder, terug, antwoord: google.antwoord, kan: google.kan, nodig };
 }

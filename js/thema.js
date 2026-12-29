@@ -14,7 +14,7 @@ const tekst = k => ({ 'text-color': k, 'text-halo-color': halo });
 const raster = { 'raster-brightness-max': .38, 'raster-opacity': .5, 'raster-saturation': -.1, 'raster-contrast': .15 }; // half doorzichtig over blauw: sneeuw bij nacht
 // alleen wat anders is dan op de lichte kaart
 const DONKER = {
-  grond: { 'background-color': '#18264a' }, relief: raster,
+  grond: { 'background-color': '#18264a' }, rand: { 'line-color': '#18264a' }, buiten: { 'fill-color': '#18264a' }, relief: raster,
   sat15: { 'raster-brightness-max': .62 }, sat16: { 'raster-brightness-max': .62 },
   water: { 'fill-color': '#123358' }, beek: { 'line-color': '#2f6496' }, pad: { 'line-color': '#8d99ac' },
   'weg-rand': { 'line-color': '#0d131f' }, weg: { 'line-color': ['case', ['>', ['get', 'k'], 1], '#7d7a69', '#626c7d'] }, spoor: { 'line-color': '#9aa6b8' },
@@ -27,15 +27,17 @@ const DONKER = {
   'n-top': tekst('#d5deeb'), 'n-plaats2': tekst('#b4c0d1'), 'n-lift': tekst('#e4ebf5'), 'n-piste': tekst(per(NAAM)), 'n-plaats': tekst('#ffffff'), 'n-punt-t': tekst('#ffffff'),
   'n-plek': tekst(['match', ['get', 'c'], 'eten', '#ffb45c', 'hulp', '#ff8f8a', 'wc', '#b3b1ff', 'bus', '#85c0ff', '#ccd5e2']),
 };
-const BEELD = { 'n-top': 'p-top-n', 'n-liftpunt': ['concat', 'l-', ['get', 't'], ['case', ['==', ['get', 's'], 'd'], '-dn', '']] };
+for (const [l, b] of Object.entries({ 'n-top': 'p-top-n', 'n-liftpunt': ['concat', 'l-', ['get', 't'], ['case', ['==', ['get', 's'], 'd'], '-dn', '']] })) (DONKER[l] ||= {})['@icon-image'] = b;
 
-// zet de kaart om en onthoudt wat er licht stond, zodat terugzetten precies hetzelfde geeft
-function verf(map, aan) {
-  const licht = map.licht_ ||= { paint: Object.fromEntries(Object.entries(DONKER).map(([l, o]) => [l, Object.fromEntries(Object.keys(o).map(p => [p, map.getPaintProperty(l, p)]))])), beeld: Object.fromEntries(Object.keys(BEELD).map(l => [l, map.getLayoutProperty(l, 'icon-image')])) };
-  for (const [l, o] of Object.entries(aan ? DONKER : licht.paint)) for (const p in o) map.setPaintProperty(l, p, o[p] ?? undefined);
-  for (const [l, b] of Object.entries(aan ? BEELD : licht.beeld)) map.setLayoutProperty(l, 'icon-image', b);
+// Kleedt de kaart aan: eerst de nacht, dan het ontwerp van de pistes (js/stijlen.js). '@' voor een naam is een layout-eigenschap, de rest is verf.
+// Wat er licht stond wordt onthouden, zodat terugzetten precies hetzelfde geeft.
+const lees = (map, l, p) => p[0] === '@' ? map.getLayoutProperty(l, p.slice(1)) : map.getPaintProperty(l, p), schrijf = (map, l, p, v) => p[0] === '@' ? map.setLayoutProperty(l, p.slice(1), v) : map.setPaintProperty(l, p, v);
+export function kleed(map, stijl) {
+  if (stijl) map.kleed_ = stijl; const k = map.kleed_ || {}, was = map.nacht_, nacht = !!(document.documentElement.classList.contains('donker') || k.nacht), eerst = map.licht_ ||= {}, doel = {};
+  for (const o of [nacht ? DONKER : {}, k.verf?.(nacht) || {}]) for (const [l, q] of Object.entries(o)) for (const [p, v] of Object.entries(q)) (doel[l] ||= {})[p] = v;
+  map.nacht_ = nacht;
+  for (const [l, q] of Object.entries(eerst)) for (const p in q) if (!doel[l] || !(p in doel[l])) { if (map.getLayer(l)) schrijf(map, l, p, q[p]); delete q[p]; }
+  for (const [l, q] of Object.entries(doel)) if (map.getLayer(l)) for (const [p, v] of Object.entries(q)) { const e = eerst[l] ||= {}; if (!(p in e)) e[p] = lees(map, l, p) ?? undefined; schrijf(map, l, p, v ?? undefined); }
+  if (stijl || was !== nacht) k.na?.(map);
 }
-export function volgThema(map) {
-  const nu = () => document.documentElement.classList.contains('donker'); if (nu()) verf(map, true);
-  addEventListener('thema', e => { if (!!map.donker_ !== e.detail) { map.donker_ = e.detail; verf(map, e.detail); } }); map.donker_ = nu();
-}
+export function volgThema(map) { kleed(map); addEventListener('thema', () => kleed(map)); }

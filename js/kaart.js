@@ -1,7 +1,9 @@
 import * as ml from '../lib/maplibre-gl.mjs';
 import { KLEUR } from './hulp.js';
+import { GB } from './gebied.js';
 import { kaartBeelden } from './iconen.js';
 import { volgThema } from './thema.js';
+import { breedteVan, pijlen, vloeiend } from './stijlen.js';
 
 const { PMTiles, FetchSource } = window.pmtiles;
 
@@ -13,9 +15,18 @@ class Bron {
 }
 const pakken = {};
 export function zetPak(naam, url, blob) { pakken[naam] = new PMTiles(new Bron(new URL(url, location.href).href, blob)); }
+// pmtiles onthoudt ook een mislukte kop van het bestand. Na een fout dus een schone lezer, anders blijven kaart en hoogtes weg tot je de app herlaadt
+const stuk = new Set(); async function tegelUit(n, z, x, y, sein) {
+  const p = pakken[n]; try { return await p.getZxy(z, x, y, sein); } catch (e) { if (!sein?.aborted) { if (pakken[n] === p) pakken[n] = new PMTiles(p.source); stuk.add(n); } throw e; }
+}
+// er is weer internet: haal op wat mislukte
+export function herstel(map) {
+  if (!stuk.size) return; const l = [...stuk]; stuk.clear(); for (const [id, s] of Object.entries(map.getStyle().sources)) if (l.some(n => s.tiles?.[0]?.startsWith(`pak://${n}/`))) map.refreshTiles(id);
+}
 const LEEG = {};
+export const terreinTegel = (z, x, y) => tegelUit('terrein', z, x, y); // voor js/zonscherm.js
 ml.addProtocol('pak', async (p, ac) => {
-  const m = p.url.match(/^pak:\/\/(\w+)\/(\d+)\/(\d+)\/(\d+)/), t = await pakken[m[1]].getZxy(+m[2], +m[3], +m[4], ac.signal);
+  const m = p.url.match(/^pak:\/\/(\w+)\/(\d+)\/(\d+)\/(\d+)/), t = await tegelUit(m[1], +m[2], +m[3], +m[4], ac.signal);
   if (t) return { data: new Uint8Array(t.data) };
   if (m[1] === 'basis') return { data: new Uint8Array() };
   const e = new Error('geen tegel'); e.status = 404; throw e;
@@ -27,14 +38,23 @@ export async function hoogte([lon, lat]) {
   const n = 2 ** 13, fx = (lon + 180) / 360 * n, r = lat * Math.PI / 180, fy = (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n;
   const x = Math.floor(fx), y = Math.floor(fy), k = x + '/' + y;
   if (!hc.has(k)) hc.set(k, (async () => {
-    const t = await pakken.terrein.getZxy(13, x, y); if (!t) return null;
+    const t = await tegelUit('terrein', 13, x, y); if (!t) return null;
     const b = await createImageBitmap(new Blob([t.data], { type: 'image/webp' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
     const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(b, 0, 0);
     return g.getImageData(0, 0, 256, 256).data;
-  })().catch(() => null));
+  })().catch(() => { hc.delete(k); return null; }));
   const d = await hc.get(k); if (!d) return null;
   const px = Math.min(255, Math.floor((fx - x) * 256)), py = Math.min(255, Math.floor((fy - y) * 256)), i = (py * 256 + px) * 4;
   return d[i] * 256 + d[i + 1] + d[i + 2] / 256 - 32768;
+}
+
+// de hoogtes rond een lijn in een keer: geeft een functie die niet hoeft te wachten en vloeiend tussen de metingen door gaat (voor vlieg.js)
+export async function hoogteVeld(ps, rand = .02) {
+  const n = 2 ** 13, vx = lon => (lon + 180) / 360 * n, vy = lat => { const r = lat * Math.PI / 180; return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n; }, nodig = new Map(), t = new Map();
+  for (const [lon, lat] of ps) for (const a of [-rand, 0, rand]) for (const b of [-rand, 0, rand]) nodig.set(Math.floor(vx(lon + a)) + '/' + Math.floor(vy(lat + b)), [lon + a, lat + b]);
+  await Promise.all([...nodig.values()].map(hoogte)); for (const k of nodig.keys()) { const [x, y] = k.split('/'); t.set(x * 1e5 + +y, await hc.get(k) || null); }
+  const px = (x, y) => { const d = t.get((x >> 8) * 1e5 + (y >> 8)), i = ((y & 255) * 256 + (x & 255)) * 4; return d ? d[i] * 256 + d[i + 1] + d[i + 2] / 256 - 32768 : NaN; };
+  return ([lon, lat]) => { const fx = vx(lon) * 256, fy = vy(lat) * 256, x = Math.floor(fx), y = Math.floor(fy), a = fx - x, b = fy - y, h = (px(x, y) * (1 - a) + px(x + 1, y) * a) * (1 - b) + (px(x, y + 1) * (1 - a) + px(x + 1, y + 1) * a) * b; return Number.isNaN(h) ? null : h; };
 }
 
 const fc = f => ({ type: 'FeatureCollection', features: f });
@@ -47,21 +67,25 @@ export async function maakKaart(el, D, start) {
   const f = u => new URL(u, location.href).href;
   const map = new ml.Map({
     container: el, center: start.c, zoom: start.z, bearing: start.b || 0, pitch: start.p || 0, minZoom: 9.4, maxZoom: 17.4, maxPitch: 74,
-    maxBounds: [[6.15, 45.8], [7.4, 46.62]], attributionControl: false, dragRotate: true, fadeDuration: 120, refreshExpiredTiles: false,
+    maxBounds: [GB.schuif.slice(0, 2), GB.schuif.slice(2)], attributionControl: false, dragRotate: true, fadeDuration: 120, refreshExpiredTiles: false,
     style: {
       version: 8,
       'font-faces': { 'Kaart 500': [{ url: f('fonts/kaart-500.woff2'), 'unicode-range': ['U+0000-024F', 'U+2000-206F'] }], 'Kaart 750': [{ url: f('fonts/kaart-750.woff2'), 'unicode-range': ['U+0000-024F', 'U+2000-206F'] }] },
       sources: {
-        relief: { type: 'raster', tiles: ['pak://relief/{z}/{x}/{y}'], tileSize: 512, minzoom: 9, maxzoom: 14, bounds: [6.548, 46.104, 6.987, 46.377] },
+        relief: { type: 'raster', tiles: ['pak://relief/{z}/{x}/{y}'], tileSize: 512, minzoom: 9, maxzoom: 14, bounds: GB.kader },
         // luchtfoto's: z15 overal, z16 alleen rond pistes; halve tegels zijn scherp op een telefoon
-        sat15: { type: 'raster', tiles: ['pak://satelliet/{z}/{x}/{y}'], tileSize: 128, minzoom: 10, maxzoom: 15, bounds: [6.592, 46.104, 6.899, 46.331] },
-        sat16: { type: 'raster', tiles: ['pak://satelliet/{z}/{x}/{y}'], tileSize: 128, minzoom: 16, maxzoom: 16, bounds: [6.592, 46.104, 6.899, 46.331] },
-        basis: { type: 'vector', tiles: ['pak://basis/{z}/{x}/{y}'], minzoom: 9, maxzoom: 14, bounds: [6.548, 46.104, 6.987, 46.377] },
-        terrein: { type: 'raster-dem', tiles: ['pak://terrein/{z}/{x}/{y}'], tileSize: 256, minzoom: 8, maxzoom: 13, encoding: 'terrarium', bounds: [6.548, 46.104, 6.987, 46.377] },
+        sat15: { type: 'raster', tiles: ['pak://satelliet/{z}/{x}/{y}'], tileSize: 128, minzoom: 10, maxzoom: 15, bounds: GB.satelliet?.kader || GB.kader },
+        sat16: { type: 'raster', tiles: ['pak://satelliet/{z}/{x}/{y}'], tileSize: 128, minzoom: 16, maxzoom: 16, bounds: GB.satelliet?.kader || GB.kader },
+        rand: { type: 'geojson', data: { type: 'Polygon', coordinates: (([w, z, o, n]) => [[[w - 4, z - 3], [o + 4, z - 3], [o + 4, n + 3], [w - 4, n + 3], [w - 4, z - 3]], [[w, z], [w, n], [o, n], [o, z], [w, z]]])(GB.kader) } },
+        basis: { type: 'vector', tiles: ['pak://basis/{z}/{x}/{y}'], minzoom: 9, maxzoom: 14, bounds: GB.kader },
+        terrein: { type: 'raster-dem', tiles: ['pak://terrein/{z}/{x}/{y}'], tileSize: 256, minzoom: 8, maxzoom: 13, encoding: 'terrarium', bounds: GB.kader },
       },
       layers: [
         { id: 'grond', type: 'background', paint: { 'background-color': '#e9eff6' } },
         { id: 'relief', type: 'raster', source: 'relief', paint: { 'raster-fade-duration': 120, 'raster-resampling': 'linear' } },
+        // de kaart loopt aan de rand zacht over in de achtergrond; de tegels zelf lopen verder door dan het gebied
+        { id: 'buiten', type: 'fill', source: 'rand', paint: { 'fill-color': '#e9eff6', 'fill-antialias': false } },
+        { id: 'rand', type: 'line', source: 'rand', layout: { 'line-join': 'round' }, paint: { 'line-color': '#e9eff6', 'line-width': 150, 'line-blur': 75 } },
         { id: 'sat15', type: 'raster', source: 'sat15', layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 120 } },
         { id: 'sat16', type: 'raster', source: 'sat16', minzoom: 14.6, layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 120 } },
         { id: 'water', type: 'fill', source: 'basis', 'source-layer': 'water', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#b9d6ea' } },
@@ -80,7 +104,8 @@ export async function maakKaart(el, D, start) {
   await kaartBeelden(map);
 
   const src = (id, d, o = {}) => map.addSource(id, { type: 'geojson', data: d, ...o });
-  src('vlakken', fc([])); src('pistes', fc([]), { tolerance: .2 }); src('vlak', fc([])); src('liften', fc([]), { tolerance: .1 }); src('liftpunt', fc([]));
+  // zacht: grof getekend, voor gloed en schaduw; anders prikt een brede wazige lijn in scherpe bochten naar buiten
+  src('vlakken', fc([])); src('pistes', fc([]), { tolerance: .2 }); src('baan', fc([]), { tolerance: .2 }); src('zacht', fc([]), { tolerance: 3.5 }); src('vlak', fc([])); src('liften', fc([]), { tolerance: .1 }); src('liftpunt', fc([]));
   src('plekken', fc([])); src('spoor', fc([])); src('nauw', fc([])); src('route', fc([])); src('keuze', fc([])); src('punten', fc([])); src('namen', fc([]));
 
   const L = (l, voor) => map.addLayer(l, voor), rond = { 'line-cap': 'round', 'line-join': 'round' };
@@ -105,6 +130,7 @@ export async function maakKaart(el, D, start) {
   L({ id: 'lift', type: 'line', source: 'liften', filter: nietDicht, paint: { 'line-color': '#33425c', 'line-width': Z(10, .9, 13, 2, 17, 3.6) } });
   L({ id: 'lift-dicht', type: 'line', source: 'liften', filter: dicht, paint: { 'line-color': '#8b97a8', 'line-width': Z(10, .8, 13, 1.8, 17, 3.2), 'line-dasharray': [2.4, 1.8] } });
   L({ id: 'route-pijl', type: 'symbol', source: 'route', minzoom: 11, layout: { 'symbol-placement': 'line', 'symbol-spacing': 120, 'icon-image': 'rpijl', 'icon-size': Z(11, .6, 15, .95), 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
+  L({ id: 'n-teken', type: 'symbol', source: 'pistes', minzoom: 11.6, filter: ['in', ['get', 'k'], ['literal', ['groen', 'blauw', 'rood', 'zwart']]], layout: { visibility: 'none', 'symbol-placement': 'line', 'symbol-spacing': 170, 'icon-image': ['concat', 't-', ['get', 'k']], 'icon-size': Z(11.6, .72, 14, .95, 17, 1.3), 'icon-rotation-alignment': 'viewport', 'icon-padding': 10 } });
   L({ id: 'raak', type: 'line', source: 'pistes', paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': 26 } });
   L({ id: 'raak-lift', type: 'line', source: 'liften', paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': 22 } });
 
@@ -140,15 +166,17 @@ export function vul(map, D, stand, F) {
   const kl = p => p.kleur || 'geen';
   const st = p => stand.piste(p.id) || '';
   const toon = p => !p.weg && (F.kleur[kl(p)] !== false) && !(F.alleenOpen && st(p) === 'd');
-  const fw = [], fn = [], fv = [];
+  const fw = [], fn = [], fv = [], fh = [], mooi = map.stijl_ && map.stijl_.id !== 'lijnen', helling = map.stijl_?.helling && D.baan?.h;
   D.pd.wegen.forEach((w, i) => {
-    const p = D.pd.pistes[w.p]; if (!toon(p)) return;
-    fw.push(lijn(w.c, { p: p.id, k: kl(p), s: st(p) }, i));
-    if (p.naam) fn.push(lijn(w.c, { n: p.naam, k: kl(p), s: st(p) }));
+    const p = D.pd.pistes[w.p]; if (!toon(p)) return; const c = mooi ? (w.g ||= vloeiend(w.c)) : w.c, k = kl(p), s = st(p);
+    fw.push(lijn(c, { p: p.id, k, s, b: breedteVan(D.baan?.b?.[i], k, p.soort) }, i));
+    if (helling && !s.match(/[dm]/)) for (const [ll, a, r, g] of w.pijl ||= pijlen(c, helling[i])) fh.push(punt(ll, { k, a, r, g }));
+    if (p.naam) fn.push(lijn(c, { n: p.naam, k, s }));
     if (F.vlak) for (const v of w.v) fv.push(lijn(v, { p: p.id }));
   });
-  map.getSource('pistes').setData(fc(fw)); map.getSource('namen').setData(fc(fn)); map.getSource('vlak').setData(fc(fv));
+  map.getSource('pistes').setData(fc(fw)); map.getSource('baan').setData(fc(fh)); if (mooi || map.zacht_) map.getSource('zacht').setData(fc(mooi ? fw : [])); map.zacht_ = mooi; map.getSource('namen').setData(fc(fn)); map.getSource('vlak').setData(fc(fv));
   map.getSource('vlakken').setData(fc(D.pd.vlakken.filter(v => !v.weg && F.kleur[v.k || 'geen'] !== false).map(v => ({ type: 'Feature', properties: { k: v.k || 'geen', s: v.p != null ? stand.piste(v.p) || '' : '' }, geometry: { type: 'Polygon', coordinates: [v.c] } }))));
+  map.setLayoutProperty('n-teken', 'visibility', F.vorm ? 'visible' : 'none');
   const li = D.liften.filter(l => !l.weg && !(F.alleenOpen && stand.lift(l.id)?.s === 'd') && !(F.geenSleep && (l.soort === 'sleeplift' || l.soort === 'touwlift')));
   const ls = l => stand.lift(l.id)?.s === 'd' ? 'd' : '';
   map.getSource('liften').setData(fc(li.map(l => lijn(l.c, { l: l.id, n: l.naam || '', s: ls(l) }, l.id))));

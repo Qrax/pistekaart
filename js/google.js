@@ -7,7 +7,7 @@ export const kan = !!GOOGLE_ID && (APP || location.origin + '/' === SITE || loca
 // doel: 'in' = inloggen, 'koppel' = aan de naam hangen die je nu hebt
 export async function begin(doel) {
   const geheim = gok(32), staat = (APP ? 'a' : 'w') + gok(16), nonce = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(geheim))); bewaar('google', { geheim, staat, doel, t: Date.now() });
-  location.href = GOOGLE_AUTH + '?' + new URLSearchParams({ client_id: GOOGLE_ID, response_type: 'id_token', scope: 'openid email', redirect_uri: (APP ? SITE : location.origin + '/') + 'google.html', nonce, state: staat, prompt: 'select_account', hl: 'nl' });
+  location.href = GOOGLE_AUTH + '?' + new URLSearchParams({ client_id: GOOGLE_ID, response_type: 'id_token', scope: 'openid', redirect_uri: (APP ? SITE : location.origin + '/') + 'google.html', nonce, state: staat, prompt: 'select_account', hl: 'nl' });
 }
 // het antwoord: null als deze link er niet over gaat
 export function antwoord(h) {
