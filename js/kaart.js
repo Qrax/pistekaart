@@ -145,12 +145,16 @@ export async function maakKaart(el, start) {
   L({ id: 'raak-lift', type: 'line', source: 'liften', paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': 22 } });
 
   // Mijn dag: een waas over pistes en liften, met de lijn van de dag erbovenop
-  const uit = { visibility: 'none' };
+  // b en naast: smaller en opzij, als er meer mensen over dezelfde piste gingen (groepsdag.js)
+  const uit = { visibility: 'none' }, eig = (k, z) => ['coalesce', ['get', k], z], lijnB = (a, b, c) => Z(10, ['+', ['*', eig('b', 1), 2.4], a], 14, ['+', ['*', eig('b', 1), 5], b], 17, ['+', ['*', eig('b', 1), 8], c]), lijnN = Z(10, ['*', eig('naast', 0), .48], 14, eig('naast', 0), 17, ['*', eig('naast', 0), 1.6]);
   L({ id: 'dag-waas', type: 'background', layout: uit, paint: { 'background-color': '#eef3f9', 'background-opacity': .62 } });
-  L({ id: 'dagspoor-rand', type: 'line', source: 'spoor', layout: { ...rond, ...uit }, paint: { 'line-color': '#ffffff', 'line-width': Z(10, 4, 14, 8, 17, 12) } });
-  L({ id: 'dagspoor', type: 'line', source: 'spoor', layout: { ...rond, ...uit }, paint: { 'line-color': ['get', 'k'], 'line-width': Z(10, 2.4, 14, 5, 17, 8) } });
+  L({ id: 'dagspoor-rand', type: 'line', source: 'spoor', layout: { ...rond, ...uit }, paint: { 'line-color': '#ffffff', 'line-width': lijnB(1.6, 3, 4), 'line-offset': lijnN } });
+  L({ id: 'dagspoor', type: 'line', source: 'spoor', layout: { ...rond, ...uit }, paint: { 'line-color': ['get', 'k'], 'line-width': lijnB(0, 0, 0), 'line-offset': lijnN } });
 
   const tekst = (veld, maat, k, o = {}) => ({ 'text-field': veld, 'text-font': [k], 'text-size': maat, 'text-letter-spacing': .01, ...o });
+  // de letter van wie daar reed, op een stuk dat je goed ziet: dan hangt het niet alleen aan de kleur
+  L({ id: 'dagspoor-wie', type: 'circle', source: 'spoor', filter: ['has', 'wie'], layout: { ...uit }, paint: { 'circle-radius': 11, 'circle-color': ['get', 'k'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
+  L({ id: 'dagspoor-letter', type: 'symbol', source: 'spoor', filter: ['has', 'wie'], layout: { ...tekst(['get', 'wie'], 13, 'Kaart 750'), 'text-allow-overlap': true, 'text-ignore-placement': true, ...uit }, paint: { 'text-color': '#fff' } });
   const naast = x => ['literal', ['top', [0, 1.1], 'bottom', [0, -1.1], 'left', [x, 0], 'right', [-x, 0]]];
   const halo = (k, b = 1.7) => ({ 'text-color': k, 'text-halo-color': 'rgba(255,255,255,.94)', 'text-halo-width': b, 'text-halo-blur': .2 });
   L({ id: 'n-top', type: 'symbol', source: 'plekken', minzoom: 11, filter: ['all', ['==', ['get', 'c'], 'top'], ['>=', ['get', 'h'], ['step', ['zoom'], 2200, 11.8, 1900, 13, 0]]], layout: { ...tekst(['format', ['get', 'n'], {}, '\n', {}, ['concat', ['to-string', ['get', 'h']], ' m'], { 'font-scale': .88 }], Z(11, 10.5, 15, 13), 'Kaart 500', { 'text-anchor': 'top', 'text-offset': [0, .45], 'text-max-width': 8, 'text-optional': true }), 'icon-image': 'p-top', 'icon-size': .9 }, paint: halo('#33415a') });

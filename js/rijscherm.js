@@ -24,7 +24,7 @@ const zwaar = q => q.min ?? q.reken, om = t => uur(Math.floor(nuSec(new Date(t))
 
 export const geleden = ms => { const m = Math.max(0, Math.round(ms / 6e4)); return m < 2 ? 'net' : `${m} min geleden`; };
 // "25 min", "Geen rij", "Al 20 min" als er nu nog iemand staat; een verwachting is nooit een precies getal: "Rond 20 min"
-export const kortRij = q => foto(q) ? RIJKLAS[q.vol] : live(q) ? q.minstens ? `Al ${Math.round(q.min)} min` : q.min < 1 ? 'Geen rij' : `${Math.round(q.min)} min` : q.min < 5 ? 'Onder 5 min' : `Rond ${Math.round(q.min)} min`;
+export const kortRij = q => foto(q) ? RIJKLAS[q.vol] : live(q) ? q.minstens ? `Al ${Math.round(q.min)} min` : q.min < 1 ? 'Geen rij' : `${Math.round(q.min)} min` : q.min < 5 ? 'Onder 10 min' : `Rond ${Math.round(q.min)} min`;
 // de vorm zegt hetzelfde als de kleur: rond is rustig, een vak is gewoon, een punt aan twee kanten is druk
 export function vorm(n, x, y, b, h) {
   if (n === 2) { const p = Math.min(h * .36, b / 3); return `M${x + p} ${y}H${x + b - p}L${x + b} ${y + h / 2}L${x + b - p} ${y + h}H${x + p}L${x} ${y + h / 2}Z`; }
@@ -56,13 +56,13 @@ export function maakRijen(x) {
 
   // ---------- voor de route: seconden in de rij, of null als de routeplanner het zelf mag weten
   // Wat net gemeten of gemeld is gaat voor, als je er binnen drie kwartier bent. Dan wat je zelf zette, dan de verwachting voor het uur dat je er bent. Is die er niet, dan geldt wat Mijn dag bij deze lift mat
-  const sec = min => Math.max(45, Math.round(min * 60));
+  const sec = min => Math.max(45, Math.round(min * 60)), KORT = 4; // zegt de schatting geen rij, dan stond je in het echt nog 1 tot 11 minuten (RIJEN.md, kop Schatting)
   function voorRoute(modus) {
     const n = Date.now(), klok = nuSec(), vandaag = dag(new Date()), had = new Map(), nul = n - klok * 1000, net = id => { if (!had.has(id)) { const q = modus === 'nu' ? nu(id) : null; had.set(id, echt(q) ? q : null); } return had.get(id); };
     return (id, t, d, o) => {
       const z = zelf(id), hier = (d || vandaag) === vandaag && (t ?? klok) - klok < OUD / 1000, q = hier ? net(id) : null; if (q && !(z && (z.t || 0) > q.t)) return sec(zwaar(q));
       if (z) return sec(z.m); if (t == null && modus !== 'nu') return null;
-      const e = schat(id, nul + (Date.parse(d || vandaag) - Date.parse(vandaag)) + (t ?? klok) * 1000); return e?.min == null ? null : sec(e.min);
+      const e = schat(id, nul + (Date.parse(d || vandaag) - Date.parse(vandaag)) + (t ?? klok) * 1000); return e?.min == null ? null : sec(Math.max(KORT, e.min));
     };
   }
   // verandert er iets aan de rijen, dan verandert dit ook: plannen en rondjes onthouden hun uitkomst zolang het gelijk blijft
@@ -82,7 +82,7 @@ export function maakRijen(x) {
   }
 
   // ---------- op het blad van een lift
-  function kopIn(id) { const q = nu(id), b = boven(id), c = b ? `<small>${b}</small>` : ''; if (!q) return c && `<span>${c}</span>`; const t = foto(q) ? RIJKLAS[q.vol] : live(q) ? q.minstens ? `Iemand staat hier al ${Math.round(q.min)} min` : q.min < 1 ? 'Geen rij' : `Rij van ${Math.round(q.min)} min` : q.min < 5 ? 'Bijna geen rij verwacht' : `Verwacht rond ${Math.round(q.min)} min rij`; return `${merkje(q)}<span><b>${t}</b><small>${q.van === 'verwacht' ? 'Een schatting voor dit uur, niet gemeten' : bron(q)}${foto(q) && q.verwacht != null ? `. Verwacht ${q.verwacht < 5 ? 'onder 5' : `rond ${q.verwacht}`} min` : ''}</small>${c}</span>`; }
+  function kopIn(id) { const q = nu(id), b = boven(id), c = b ? `<small>${b}</small>` : ''; if (!q) return c && `<span>${c}</span>`; const t = foto(q) ? RIJKLAS[q.vol] : live(q) ? q.minstens ? `Iemand staat hier al ${Math.round(q.min)} min` : q.min < 1 ? 'Geen rij' : `Rij van ${Math.round(q.min)} min` : q.min < 5 ? 'Waarschijnlijk geen lange rij' : `Verwacht rond ${Math.round(q.min)} min rij`; return `${merkje(q)}<span><b>${t}</b><small>${q.van === 'verwacht' ? 'Een schatting voor dit uur, niet gemeten' : bron(q)}${foto(q) && q.verwacht != null ? `. Verwacht ${q.verwacht < 5 ? 'onder 5' : `rond ${q.verwacht}`} min` : ''}</small>${c}</span>`; }
   const kop = id => `<div class="rijnu" data-rij="k${id}">${kopIn(id)}</div>`;
   const kijk = id => { const k = KIJK[liftSleutel(D.liften[id])]; return k ? `<a class="rijkijk" href="https://app.webcam-hd.com/${k[0]}" target="_blank" rel="noopener">${icoon('camera')}<span>Kijk zelf naar de rij<small>Webcam ${k[1]}</small></span></a>` : ''; };
   const hier = id => !!S.gps && S.binnen !== false && Date.now() - S.gps.t < 18e4 && afstand(S.gps.ll, D.liften[id].c[0]) < BIJ && open(id) !== false;
@@ -123,7 +123,7 @@ export function maakRijen(x) {
   const uitleg = () => aan() ? `<div class="rijl">${[0, 1, 2].map(n => `<span>${merkje({ niveau: n, van: 'gemeten' })}${['Tot 5 min', '5 tot 15 min', 'Vanaf 15 min'][n]}</span>`).join('')}<span>${merkje({ niveau: 1, van: 'verwacht' })}Open rand: verwacht, niet gemeten</span>${D.liften.some(l => foto(nu(l.id))) ? '<span>Kort, lang of vol: gezien op een foto</span>' : ''}</div>` : '';
   // een plaatje per getal: drie keer zo groot getekend, dan is het op elke telefoon scherp. De witte rand houdt het leesbaar op de donkere kaart en op de foto's
   function plaatje(q) {
-    const e = q.van !== 'verwacht', n = Math.round(q.min), t = foto(q) ? ['leeg', 'kort', 'lang', 'vol'][q.vol] : e ? q.minstens ? n + '+' : n < 1 ? '0' : String(n) : n < 5 ? '<5' : '±' + n, id = `rij-${e ? 'e' : 's'}${q.niveau}-${t}`; if (map.hasImage(id)) return id;
+    const e = q.van !== 'verwacht', n = Math.round(q.min), t = foto(q) ? ['leeg', 'kort', 'lang', 'vol'][q.vol] : e ? q.minstens ? n + '+' : n < 1 ? '0' : String(n) : n < 5 ? '<10' : '±' + n, id = `rij-${e ? 'e' : 's'}${q.niveau}-${t}`; if (map.hasImage(id)) return id;
     const c = document.createElement('canvas'), g = c.getContext('2d'), f = "700 13.5px Inter, -apple-system, 'Helvetica Neue', sans-serif", f2 = f.replace('700 13.5', '600 9.5'), min = live(q), h = 20; g.font = f; const w1 = g.measureText(t).width; g.font = f2; const w2 = min ? g.measureText('min').width + 2 : 0, b = Math.ceil(w1 + w2 + (q.niveau === 2 ? 18 : 13)), W = b + 6, H = h + 6;
     c.width = W * 3; c.height = H * 3; g.scale(3, 3); g.lineJoin = 'round'; const p = new Path2D(vorm(q.niveau, 3, 3, b, h)); g.strokeStyle = '#fff'; g.lineWidth = 4; g.stroke(p); g.fillStyle = e ? KL[q.niveau] : '#fff'; g.fill(p); if (!e) { g.strokeStyle = KL[q.niveau]; g.lineWidth = 1.8; g.setLineDash([3.2, 2]); g.stroke(p); }
     g.fillStyle = e ? '#fff' : KL[q.niveau]; g.textBaseline = 'alphabetic'; const x0 = 3 + (b - w1 - w2) / 2, y0 = 3 + h / 2 + 4.8; g.font = f; g.fillText(t, x0, y0); if (min) { g.font = f2; g.fillText('min', x0 + w1 + 2, y0); }

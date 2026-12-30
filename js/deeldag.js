@@ -84,7 +84,7 @@ async function buitenKaart(map, pt, w, h, schaal, rand) {
     for (const id of ['n-plaats', 'n-top']) if (m.getLayer(id)) { const f = id in zeef ? zeef[id] : zeef[id] = m.getFilter(id); m.setFilter(id, f ? ['all', f, ['within', vlak]] : ['within', vlak]); }
     const foto = async () => { await new Promise(ok => { m.once('idle', ok); m.triggerRepaint(); setTimeout(ok, 12000); }); await getekend(m.getCanvas()); const c = doek(Math.round(w * schaal), Math.round(h * schaal)); const g = c.getContext('2d'); g.drawImage(m.getCanvas(), 0, 0, c.width, c.height); if (zij) randWeg(g, c, m, schaal); return c; };
     // de lijn komt onder de namen
-    const c = kaal ? await foto() : null, stuk = { type: 'FeatureCollection', features: stukken(pt).map(([a, e]) => ({ type: 'Feature', properties: { k: pt[e].k, d: dikte(pt[e]) * .8, o: (pt[e].o || 0) * .7 }, geometry: { type: 'LineString', coordinates: pt.slice(a, e + 1).map(p => p.ll) } })) };
+    const c = kaal ? await foto() : null, stuk = { type: 'FeatureCollection', features: stukken(pt).map(([a, e]) => ({ type: 'Feature', properties: { k: pt[e].k, d: dikte(pt[e]) * .8, o: (pt[e].o || 0) * .7 + (pt[e].naast || 0) * .8 }, geometry: { type: 'LineString', coordinates: pt.slice(a, e + 1).map(p => p.ll) } })) };
     if (m.getSource('rit')) m.getSource('rit').setData(stuk); else {
       m.addSource('rit', { type: 'geojson', data: stuk }); const rond = { 'line-cap': 'round', 'line-join': 'round', 'line-sort-key': ['get', 'd'] };
       m.addLayer({ id: 'rit-rand', type: 'line', source: 'rit', layout: rond, paint: { 'line-color': '#fff', 'line-width': ['+', ['get', 'd'], RAND * .8], 'line-offset': ['get', 'o'] } }, 'n-top'); m.addLayer({ id: 'rit', type: 'line', source: 'rit', layout: rond, paint: { 'line-color': ['get', 'k'], 'line-width': ['get', 'd'], 'line-offset': ['get', 'o'] } }, 'n-top');
@@ -99,9 +99,13 @@ const BREED = { af: 5.4, lift: 2.6 }, RAND = 2.6, dikte = p => p.b || BREED[p.s]
 function stukken(pt, van = 1, tot = pt.length - 1) { // [begin, eind] van elk stuk met een kleur
   const uit = []; let i = Math.max(1, van); while (i <= tot) { if (pt[i].los) { i++; continue; } const a = i; while (i <= tot && !pt[i].los && pt[i].k === pt[a].k && pt[i].s === pt[a].s) i++; uit.push([a - 1, i - 1]); } return uit;
 }
+// een stuk van de lijn d pixels naar rechts, gezien in de rijrichting. Kijkt ook naar de punten ervoor en erna, anders sluit het filmpje niet aan waar het verder groeit
+function opzij(xy, pt, a, e, d) {
+  const uit = []; for (let i = a; i <= e; i++) { const v = i && !pt[i].los ? i - 1 : i, n = i + 1 < pt.length && !pt[i + 1].los ? i + 1 : i, dx = xy[n][0] - xy[v][0], dy = xy[n][1] - xy[v][1], l = Math.hypot(dx, dy) || 1; uit.push([xy[i][0] - dy / l * d, xy[i][1] + dx / l * d]); } return uit;
+}
 function trek(g, k, pt, van, tot, rand) {
   g.lineCap = g.lineJoin = 'round';
-  for (const [a, e] of stukken(pt, van, tot)) { g.beginPath(); g.moveTo(...k.xy[a]); for (let i = a + 1; i <= e; i++) g.lineTo(...k.xy[i]); g.lineWidth = (dikte(pt[e]) + (rand ? RAND : 0)) * k.schaal * .8; g.strokeStyle = rand ? '#fff' : pt[e].k; g.stroke(); }
+  for (const [a, e] of stukken(pt, van, tot)) { const xy = pt[e].naast ? opzij(k.xy, pt, a, e, pt[e].naast * .8 * k.schaal) : null, p = i => xy ? xy[i - a] : k.xy[i]; g.beginPath(); g.moveTo(...p(a)); for (let i = a + 1; i <= e; i++) g.lineTo(...p(i)); g.lineWidth = (dikte(pt[e]) + (rand ? RAND : 0)) * k.schaal * .8; g.strokeStyle = rand ? '#fff' : pt[e].k; g.stroke(); }
 }
 
 // ---------- tekenen
