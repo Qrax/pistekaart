@@ -4,21 +4,22 @@ import { esc, meters, dag, nuSec, bewaar, haal, getal } from './hulp.js';
 import { GB } from './gebied.js';
 import { DRUKTE } from './config.js';
 import { fc } from './kaart.js';
-import { leesDrukte, stand, kort, uur, rond, bij, NIVEAU } from './drukte.js';
+import { leesDrukte, leesRijcam, rijStand, stand, kort, uur, rond, bij, NIVEAU } from './drukte.js';
+import { liftSleutel } from './rijen.js';
 
 const KLEUR = ['var(--open)', 'var(--label2)', 'var(--let)'], VERS = 5 * 60e3, NAAST = [21, -21], uitHost = u => new URL(u).hostname.replace(/^(?:www|app|m)\./, '');
 export function maakCams(x) {
   const { S, F, map, toon, toonFilter, toonPiste, toonLift, weer, toonRoute, schakel, icoon, tip, bladOp } = x, C = GB.cams || [], van = id => C.find(c => c.id === id);
-  let D = C.some(c => c.tel) ? leesDrukte(haal('drukte', null)) : null, gehaald = 0, bezig = null, open_ = null;
+  let D = C.some(c => c.tel) ? leesDrukte(haal('drukte', null)) : null, R = D && leesRijcam(haal('drukte', null)), gehaald = 0, bezig = null, open_ = null;
   const nu = c => D?.[c.id] ? stand(D[c.id], dag(new Date()), Math.floor(nuSec() / 60)) : null, aan = () => F.cams !== false;
 
   // ---------- de tellingen: alleen ophalen als er iets van te zien is
   function haalDrukte() {
     if (!C.some(c => c.tel) || bezig || Date.now() - gehaald < VERS || !navigator.onLine) return; gehaald = Date.now();
-    bezig = fetch(DRUKTE, { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(d => { const n = leesDrukte(d); if (n) { D = n; bewaar('drukte', d); vers(); } }).catch(() => {}).finally(() => { bezig = null; });
+    bezig = fetch(DRUKTE, { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(d => { const n = leesDrukte(d); if (n) { D = n; R = leesRijcam(d); bewaar('drukte', d); vers(); } }).catch(() => {}).finally(() => { bezig = null; });
   }
   // staat er een blad open waar een telling in hoort, dan komt die er zo in, zonder dat het blad verspringt
-  function vers() { for (const e of document.querySelectorAll('[data-cams]')) { const [w, id] = e.dataset.cams.split('/'), h = w === 'sneeuw' ? sneeuwIn() : w === 'zicht' ? zichtIn() : w === 'cam' ? telBlok(van(id)) : null; if (h == null || e.h_ === h) continue; const op = [...e.querySelectorAll('details')].map(d => d.open); e.h_ = h; e.innerHTML = h; e.querySelectorAll('details').forEach((d, i) => { d.open = !!op[i]; }); } for (const e of document.querySelectorAll('[data-camkort]')) { const c = van(e.dataset.camkort), k = kort(nu(c)); if (k) e.textContent = k; } }
+  function vers() { for (const e of document.querySelectorAll('[data-cams]')) { const [w, id] = e.dataset.cams.split('/'), h = w === 'sneeuw' ? sneeuwIn() : w === 'zicht' ? zichtIn() : w === 'cam' ? telBlok(van(id)) : w === 'druk' ? geteldIn() : null; if (h == null || e.h_ === h) continue; const op = [...e.querySelectorAll('details')].map(d => d.open); e.h_ = h; e.innerHTML = h; e.querySelectorAll('details').forEach((d, i) => { d.open = !!op[i]; }); } for (const e of document.querySelectorAll('[data-camkort]')) { const c = van(e.dataset.camkort), k = kort(nu(c)); if (k) e.textContent = k; } }
 
   // ---------- een camera
   const kleurpunt = s => s?.vers && s.niveau != null && s.z !== 0 ? `<i class="cpunt" style="--k:${KLEUR[s.niveau]}"></i>` : '';
@@ -57,6 +58,9 @@ export function maakCams(x) {
     const t = C.filter(c => c.tel).map(c => ({ c, s: nu(c) })).filter(q => q.s?.vers), per = new Map(); for (const c of C) { if (!per.has(c.st)) per.set(c.st, []); per.get(c.st).push(c); }
     return `${t.length ? `<h3 class="kopje">Hoe druk is het</h3><p class="bij">Geteld op de webcams, met de tijd van de foto.</p><div class="groep">${t.sort((a, b) => (b.s.niveau ?? -1) - (a.s.niveau ?? -1)).map(({ c }) => rijtje(c)).join('')}</div>` : ''}<h3 class="kopje">Webcams</h3><p class="bij">Alleen met internet.</p><div class="groep">${[...per].map(([st, l]) => `<details><summary class="rij"><span class="m"><b>${esc(st)}</b><small>${l.map(c => esc(c.n)).join(', ')}</small></span></summary>${l.map(c => rijtje(c, null, true)).join('')}</details>`).join('')}</div>`;
   }
+  // op het blad Drukte: dezelfde tellingen. Alle camera's die tellen staan boven aan een lift, dus dit is geen rij
+  function geteldIn() { const t = C.filter(c => c.tel).map(c => ({ c, s: nu(c) })).filter(q => q.s?.vers).sort((a, b) => (b.s.niveau ?? -1) - (a.s.niveau ?? -1)); return t.length ? `<h3 class="kopje">Druk boven</h3><p class="bij">Geteld op de webcams. Die staan boven aan de lift, dus dit is niet de rij beneden.</p><div class="groep">${t.map(({ c }) => rijtje(c)).join('')}</div>` : ''; }
+  function geteld() { if (!C.some(c => c.tel)) return ''; haalDrukte(); return `<div data-cams="druk">${geteldIn()}</div>`; }
   function sneeuw() { if (!C.length) return ''; haalDrukte(); return `<div data-cams="sneeuw">${sneeuwIn()}</div>`; }
   // onder Zicht en mist: wat de camera's zelf zagen. De verwachting ernaast is een som, dit is een foto
   function zichtIn() { const l = C.map(c => ({ c, s: nu(c) })).filter(q => q.s?.vers && q.s.z != null), en = a => a.map(q => `${esc(q.c.n)} (${uur(q.s.m)})`).join(', '), m = l.filter(q => q.s.z === 0), g = l.filter(q => q.s.z > 0); return l.length ? `<p class="bij na">Op de webcams: ${[m.length && `mist of weinig zicht bij ${en(m)}`, g.length && `geen mist bij ${en(g)}`].filter(Boolean).join('; ')}.</p>` : ''; }
@@ -76,5 +80,5 @@ export function maakCams(x) {
     return f && (q?.geometry?.type !== 'Point' || f.d < ver(q.geometry.coordinates)) ? { doe: () => open(f.id, true) } : null;
   }
   addEventListener('online', () => { gehaald = 0; if (['cam', 'weer'].includes(bladOp())) haalDrukte(); }); setInterval(() => { if (!document.hidden && ['cam', 'weer'].includes(bladOp())) { haalDrukte(); vers(); } }, 60e3);
-  return { laag, raak, vlakbij, route, sneeuw, zicht, nu: id => nu(van(id)), open: () => open_, laagRij: () => C.length ? schakel('camlaag', aan(), 'Webcams', { uitleg: 'Tik op een camera voor het beeld van nu' }) : '', DOE: { cam: open, camlaag: () => { F.cams = !aan(); bewaar('filter', F); laag(); toonFilter(); } } };
+  return { laag, raak, vlakbij, route, sneeuw, geteld, zicht, nu: id => nu(van(id)), rij: (l, t) => R ? rijStand(R[liftSleutel(l)], t) : null, haalDrukte, open: () => open_, laagRij: () => C.length ? schakel('camlaag', aan(), 'Webcams', { uitleg: 'Tik op een camera voor het beeld van nu' }) : '', DOE: { cam: open, camlaag: () => { F.cams = !aan(); bewaar('filter', F); laag(); toonFilter(); } } };
 }

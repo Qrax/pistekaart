@@ -9,7 +9,7 @@ import { hoe } from './meldingen.js';
 import { themaKeuze, kiesThema, isDonker } from './thema.js';
 import { GB, GEBIEDEN } from './gebied.js';
 import { feedbackRij } from './feedbackscherm.js';
-export const NIEUW = 29; // elke update met iets nieuws: een hoger, en hieronder een blokje uit(nummer, [...]) erbij
+export const NIEUW = 30; // elke update met iets nieuws: een hoger, en hieronder een blokje uit(nummer, [...]) erbij
 
 export function maakNieuw(x) {
   const { $, D, S, F, toon, vak, icoon, doe, wacht } = x, el = $('#tour'); let i = -1, terug = null;
@@ -28,7 +28,9 @@ export function maakNieuw(x) {
   const linga = async s => { doe('open:p:' + piste().id); await wacht(500); document.querySelector(s)?.scrollIntoView({ block: 'center' }); };
   // elk onderdeel weet in welke update het kwam. De laatste update staat voorop en daarbinnen het belangrijkste eerst: in die volgorde laat Harry het zien
   const uit = (v, l) => l.map(q => Object.assign(q, { v }));
-  const ALLES = [...uit(29, [
+  const ALLES = [...uit(30, [
+    ['rij', '#c8102e', 'Drukte bij de liften', 'Op de kaart staat hoe lang de rij bij een lift ongeveer is. Een rand van streepjes is een verwachting. Je route rekent ermee, en bij Meer staat waar het rustig is.', '[data-do^="open:l:"] .rijr, [data-do="rijlaagd"]', () => doe('drukte'), () => x.kan('drukte')],
+  ]), ...uit(29, [
     ['meer', '#0071e3', 'Nieuwe knoppen onderin', 'Groep staat nu onderin. Open en Eten vind je bij Meer, naast het weer, de webcams en de bus. Daar zitten ook de instellingen.', '#tabmeer, #tabgroep', () => doe('meer')],
   ]), ...uit(28, [
     ['klok', '#ff3b30', 'Je tijd in de rij', 'Mijn dag telt op hoe lang je bij de liften stond, ook in een dag uit Slopes. Een rit met de bus telt niet meer als afdaling.', ['.tijdbalk', '[data-do="invoer"]'], dagje],

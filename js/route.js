@@ -92,7 +92,7 @@ export class Net {
       const l = this.liften[e[3]], st = o.lift ? o.lift(l.id) : null;
       const sleep = l.soort === 'sleeplift' || l.soort === 'touwlift';
       if (st && (st.s === 'd' || st.s === 'w') && o.alleenOpen) return null;
-      let wacht = o.wachtLift?.[l.id] ?? o.wacht ?? WACHT, open = null; // eigen wachttijd als die bekend is, van deze lift of in het algemeen
+      let wacht = o.rij?.(l.id, t, o.dag, o) ?? o.wachtLift?.[l.id] ?? o.wacht ?? WACHT, open = null; // hoe lang de rij daar is op dat uur (rijscherm.js), anders je eigen wachttijd van deze lift of in het algemeen
       if (t != null) {
         const tot = st && st.tot != null ? st.tot : o.eindOnbekend, van = st && st.van != null ? st.van : null;
         if (tot != null && t + (o.marge || 60) > tot * 60) return null;

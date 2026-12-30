@@ -40,7 +40,7 @@ export function maakSamen(x) {
     if (!l.length) return { tempo: 1, bron: 'geen' }; const traag = l.reduce((a, b) => b.tempo > a.tempo ? b : a), w = l.map(m => m.wacht).filter(Boolean).sort((a, b) => a - b); /* samen sta je in dezelfde rij: het midden, niet de langste */ return { tempo: traag.tempo, ...(w.length ? { wacht: w[(w.length - 1) >> 1], wachtVan: leden.length ? 'groep' : 'jij' } : {}), ...(e?.wachtLift ? { wachtLift: e.wachtLift, wachtN: e.wachtN } : {}), bron: traag.n, aantal: l.length };
   }
   const tempoSeg = () => seg([['tempo:eigen', 'Eigen', !KEUZE[R.tempo]], ['tempo:rustig', 'Rustig', R.tempo === 'rustig'], ['tempo:normaal', 'Normaal', R.tempo === 'normaal'], ['tempo:vlot', 'Vlot', R.tempo === 'vlot']]);
-  const tempoTekst = (t = tempoVoor()) => (t.bron === 'keuze' ? 'Tijden zijn een schatting met het tempo dat je koos.' : t.bron === 'geen' ? 'Tijden zijn een schatting. Hou een dag bij met Mijn dag, dan rekent de kaart met je eigen tempo.' : `Tijden komen uit ${t.bron === 'je eigen' ? 'je eigen tempo' : `het tempo van ${esc(t.bron)}, de langzaamste die meegaat`}.`) + ' ' + wachtTekst(t);
+  const tempoTekst = (t = tempoVoor()) => (t.bron === 'keuze' ? 'Tijden zijn een schatting met het tempo dat je koos.' : t.bron === 'geen' ? 'Tijden zijn een schatting. Hou een dag bij met Mijn dag, dan rekent de kaart met je eigen tempo.' : `Tijden komen uit ${t.bron === 'je eigen' ? 'je eigen tempo' : `het tempo van ${esc(t.bron)}, de langzaamste die meegaat`}.`) + ' ' + wachtTekst({ ...t, rij: x.rijVerwacht?.() });
 
   // ---------- plan: van opgeslagen stops naar iets waar je mee kunt rekenen
   function los(s) {
@@ -61,7 +61,7 @@ export function maakSamen(x) {
   const uur = s => minNaarTijd(Math.round(s / 60)), NB = '\u00a0';
   const vast = n => n.length < 21 && !n.includes(' - ') ? n.replace(/ /g, NB) : n, heel = p => esc(p.stops.reduce((t, s) => s.n ? t.replaceAll(s.n, vast(s.n)) : t, p.naam)); // een korte naam breekt niet middenin af
   // waar de uitkomst van afhangt: zolang dit gelijk blijft hoeft er niets opnieuw gerekend. Nu op de berg telt de tijd ook mee
-  const sleutelVan = (p, o) => JSON.stringify([p.stops, p.dag, p.start, p.max, S.thuis?.ll, o.tempo, o.wacht, o.wachtLift, o.bord, o.geenSleep, o.geenBus, o.ster?.merk, stand.data?.t, o.modus, o.modus === 'nu' && Math.floor(Date.now() / 6e5)]);
+  const sleutelVan = (p, o) => JSON.stringify([p.stops, p.dag, p.start, p.max, S.thuis?.ll, o.tempo, o.wacht, o.wachtLift, o.rijMerk, o.bord, o.geenSleep, o.geenBus, o.ster?.merk, stand.data?.t, o.modus, o.modus === 'nu' && Math.floor(Date.now() / 6e5)]);
   function wijzig(f) { if (!P || (!P.mijn && !P.los)) return; f(P); if (!P.eigenNaam) P.naam = autoNaam(P); sp = null; if (!P.los) groep.planOp(P); toonPlan(); }
 
   // een plan of afspraak als regel in een lijst: hier, en op Vandaag

@@ -186,7 +186,7 @@ export function maakVlieg(x) {
     if (nacht) for (const [w, n] of Object.entries(MAANLICHT)) anders('relief', w, n);
     if (!had) { map.setTerrain({ source: 'terrein', exaggeration: OVERDRIJF }); relief(0); spring({ elevation: 0 }); }
     if (dag) { x.tekenDag(dag); anders('dag-waas', 'background-opacity', .3); }
-    for (const l of ['n-top', 'n-piste', 'n-plek', 'n-cam', 'n-plaats2', 'n-lift', 'huis', 'pad', 'raak', 'raak-lift']) anders(l, 'visibility', 'none');
+    for (const l of ['n-top', 'n-piste', 'n-plek', 'n-cam', 'n-rij', 'n-plaats2', 'n-lift', 'huis', 'pad', 'raak', 'raak-lift']) anders(l, 'visibility', 'none');
     const stijl = map.getStyle(); for (const l of stijl.layers) if (stijl.sources[l.source]?.data?.features?.length === 0) anders(l.id, 'visibility', 'none'); // lege bronnen kosten elk beeld rekenwerk
     lichter(licht); profiel(); wijk(true);
     await new Promise(ok => { map.once('idle', ok); setTimeout(ok, 700); }); if (v !== ik) return; // de hoogtetegels van het overzicht

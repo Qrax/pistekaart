@@ -10,8 +10,8 @@ import { feedbackRij } from './feedbackscherm.js';
 // de tegels: functies uit functies.js, met een korte naam. Wat hier niet bestaat valt weg
 export const TEGELS = [['open', 'Open'], ['eten', 'Eten'], ['weer', 'Weer'], ['webcams', 'Webcams'], ['bus', 'Bustijden'], ['rondjes', 'Beste rondjes'], ['wens', 'Piste zoeken'], ['plan', 'Plan mijn dag'], ['fotos', 'Foto\'s']];
 // wie een van deze bladen vanuit Meer of Instellingen opent, gaat met een tik terug
-const TERUG = { meer: ['Meer', ['instellingen', 'nieuw', 'harry', 'open', 'eten', 'weer', 'buslijnen', 'rondjes', 'wens', 'skidag', 'fotos']], instellingen: ['Instellingen', ['over', 'gebieden', 'dagen']] };
-export function maakMeer({ $, S, toon, tegels, seg, icoon, nieuw, gebieden, bijwerken, samen, heeftSchil, haalApk, bladOp, doe }) {
+const TERUG = { meer: ['Meer', ['instellingen', 'nieuw', 'harry', 'open', 'eten', 'weer', 'buslijnen', 'rondjes', 'wens', 'skidag', 'fotos', 'druk']], instellingen: ['Instellingen', ['over', 'gebieden', 'dagen']] };
+export function maakMeer({ $, S, toon, tegels, seg, icoon, nieuw, gebieden, bijwerken, samen, rijen, heeftSchil, haalApk, bladOp, doe }) {
   const rij = (doe, i, kleur, b, u, bij = '') => `<button class="rij pijl" data-do="${doe}"><span class="bord vk" style="--k:${kleur}">${icoon(i)}</span><span class="m"><b>${b}</b><small>${u}</small></span>${bij}</button>`;
 
   // ---------- staat alles op je telefoon? [soort, uitleg]
@@ -33,7 +33,7 @@ export function maakMeer({ $, S, toon, tegels, seg, icoon, nieuw, gebieden, bijw
   // ---------- Meer: wat je kunt doen
   function toonMeer() {
     const iets = !!$('#tabmeer')?.hasAttribute('data-stip'), vers = rij('nieuw', 'cadeau', '#0071e3', 'Wat is er nieuw', 'Laat zien wat er pas bij kwam', '<i class="nstip"></i>'); // is er iets nieuws, dan staat het bovenaan bij Hulp: op een kleine telefoon zie je de stip anders niet
-    toon(`<h2>Meer</h2>${tegels(TEGELS)}
+    toon(`<h2>Meer</h2>${rijen()?.deur() || ''}${tegels(TEGELS)}
       <h3 class="kopje">Hulp</h3><div class="groep">${iets ? vers : ''}${nieuw.deur()}${rij('helpdesk', 'helpdesk', '#0071e3', 'Stel een vraag', 'Over de app of de kaart')}${feedbackRij()}${iets ? '' : vers}</div>
       <div class="groep">${rij('instellingen', 'tandwiel', '#8e8e93', 'Instellingen', 'Licht of donker, letters en updates')}</div>`, { id: 'meer', vol: true });
   }
@@ -43,7 +43,7 @@ export function maakMeer({ $, S, toon, tegels, seg, icoon, nieuw, gebieden, bijw
     toon(`<h2>Instellingen</h2>
       <h3 class="kopje">Licht of donker</h3>${seg([['auto', 'Automatisch'], ['licht', 'Licht'], ['donker', 'Donker']].map(([k, n]) => ['thema:' + k, n, themaKeuze() === k]))}
       <h3 class="kopje">Lettergrootte</h3>${letterRij()}<p class="bij na">Automatisch volgt je telefoon.</p>
-      ${groep(meldRij() + gebieden.rij())}
+      ${groep(meldRij() + gebieden.rij())}${groep(rijen()?.deelRij() || '')}
       <h3 class="kopje">De app</h3><div class="groep"><div id="bijrij">${bijwerken.rij()}</div>${netRij()}${!APP && S.apk && /Android/.test(navigator.userAgent) ? `<a class="rij pijl" href="${APK}"><span class="bord vk" style="--k:#2a9d4a">${icoon('offline')}</span><span class="m"><b>Android-app</b><small>Downloaden${S.apk > 1e6 ? `, ${Math.round(S.apk / 1e6)} MB` : ''}. Daarna werkt hij zichzelf bij</small></span></a>` : ''}</div>
       <div class="groep">${rij('dagen', 'dag', '#2a9d4a', 'Kopie en alle dagen', 'Bewaar je dagen, of zet ze terug')}<div id="telrij"></div>${rij('over', 'info', '#8e8e93', 'Over deze kaart', los ? 'Uitleg en bronnen' : 'Uitleg, beginscherm en bronnen')}</div>`, { id: 'instellingen', vol: true });
   }

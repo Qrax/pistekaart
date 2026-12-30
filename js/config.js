@@ -16,6 +16,10 @@ export const GROEP = hier?.hostname === '127.0.0.1' ? 'http://127.0.0.1:8932' : 
 // Vul je hem in, draai dan 07_inpakken.py: die zet het adres ook bij wat de pagina mag.
 export const HULP = 'https://hulp.koelman.dev';
 
+// Wachttijden delen met iedereen die de kaart heeft (rijdeel.js en de Worker, /rij en /rijen). Uit: er gaat niets heen en er komt niets op, er is geen schakelaar en de teksten zeggen er niets over.
+// De drukte zelf blijft dan gewoon werken, met de verwachting, de webcams en wat je zelf zet. Pas aan als Quincy ja zegt.
+export const RIJ_DELEN = false;
+
 // Mag iedereen zelf een groep maken? Zelfde stand als MAKEN bij de groepsserver.
 export const MAKEN = true;
 

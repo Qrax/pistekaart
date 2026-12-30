@@ -21,7 +21,7 @@ export function maakRondjes(x) {
   const pistes = st => [...new Set(st.filter(s => s.s === SOORT.PISTE && s.m > 60).map(s => net.naam(s.ref)).filter(Boolean))];
 
   // ---------- rekenen. Het zware deel hangt niet af van waar je bent, dus dat blijft staan tot de stand of je keuze verandert
-  const sleutelNu = (m, o) => JSON.stringify([m, stand.data?.t, m === 'nu' && Math.floor(nuSec() / 900), o.max, o.bord, o.geenSleep, o.alleenOpen, o.tempo, o.wacht, o.wachtLift, o.ster?.merk]);
+  const sleutelNu = (m, o) => JSON.stringify([m, stand.data?.t, m === 'nu' && Math.floor(nuSec() / 900), o.max, o.bord, o.geenSleep, o.alleenOpen, o.tempo, o.wacht, o.wachtLift, o.rijMerk, o.ster?.merk]);
   function* werk(o, bekend) { const l = yield* zoekRondjes(net, { o, bekend }); for (const r of l) { yield; r.st = stappen(net, r, o).stappen; r.pistes_ = pistes(r.st); } return l; }
   async function reken() {
     const m = routeModus(), o = optie(m), k = sleutelNu(m, o); if (k === sleutel && alles) return alles;

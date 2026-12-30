@@ -1,6 +1,7 @@
 // Hoe druk is het op een webcam, en zit hij in de mist. Alleen rekenwerk, geen scherm, zodat test/drukte.test.mjs erbij kan.
 // De getallen komen uit drukte.json: bouw/webcams/tel.py telt elk half uur de mensen op een paar openbare webcams. Nooit een getal zonder de tijd van de foto.
 import { afstand } from './route.js';
+import { dag, nuSec } from './hulp.js';
 
 export const OUD = 75 * 60e3; // elk half uur een foto; mist er een, dan is hij nog net vers
 const heel = x => Number.isInteger(x) && x >= 0, DAG = /^\d{4}-\d\d-\d\d$/;
@@ -30,6 +31,23 @@ export const uur = m => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')
 export function kort(s) {
   if (!s) return ''; if (s.z === 0) return `Mist of weinig zicht om ${uur(s.m)}`; if (s.n == null) return s.z == null ? '' : `${s.z === 1 ? 'Matig zicht' : 'Goed zicht'} om ${uur(s.m)}`;
   const n = `${s.n < 20 ? s.n || 'geen' : 'rond ' + rond(s.n)} ${s.n === 1 ? 'mens' : 'mensen'} om ${uur(s.m)}`; return s.vers && s.niveau != null ? `${NIVEAU[s.niveau]}, ${n}` : n[0].toUpperCase() + n.slice(1);
+}
+
+// ---------- hoe vol het rijvak voor een lift staat, op twee camera's die beneden bij de lift hangen (bouw/webcams/rij.py). Geen mensen en geen minuten: 0 is leeg, 100 zo vol als we het zagen, null is niet te zien
+export const RIJVERS = 40 * 60e3, RIJKLAS = ['Geen rij', 'Korte rij', 'Lange rij', 'Rijvak vol'];
+export const rijKlas = v => v < 10 ? 0 : v < 40 ? 1 : v < 70 ? 2 : 3;
+// drukte.json, veld r: { lift: { dag: [[minuut, 0 tot en met 100 of null], ...] } }, met de sleutel uit rijen.js
+export function leesRijcam(d) {
+  if (d?.v !== 1 || !d.r || typeof d.r !== 'object' || Array.isArray(d.r)) return null; const uit = {};
+  for (const [s, dagen] of Object.entries(d.r)) for (const [k, l] of Object.entries(dagen || {})) if (DAG.test(k) && Array.isArray(l)) {
+    const g = l.filter(x => Array.isArray(x) && heel(x[0]) && x[0] < 1440 && (x[1] === null || heel(x[1]) && x[1] <= 100)).sort((a, b) => a[0] - b[0]); if (g.length) (uit[s] ||= {})[k] = g;
+  }
+  return Object.keys(uit).length ? uit : null;
+}
+// de laatste foto waar iets op te zien was, hoogstens 40 minuten oud: { v, k: klasse 0 tot en met 3, m: minuut, t: tijd van de foto in ms } of null
+export function rijStand(dagen, nu = Date.now()) {
+  const d = new Date(nu), min = Math.floor(nuSec(d) / 60), q = (dagen?.[dag(d)] || []).findLast(x => x[0] <= min + 5 && x[1] != null); if (!q) return null;
+  const t = Math.floor(nu / 60e3) * 60e3 - (min - q[0]) * 60e3; return nu - t < RIJVERS ? { v: q[1], k: rijKlas(q[1]), m: q[0], t: Math.min(nu, t) } : null;
 }
 
 // ---------- welke camera's staan hier in de buurt

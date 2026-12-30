@@ -5,18 +5,18 @@ import { zoekVraag, scoor, vastKlaarzetten, zetNamen, begint, norm } from './hel
 import { esc, haal, bewaar, datum } from './hulp.js';
 import { harry } from './harry.js';
 import { G } from './groep.js';
-import { APP } from './config.js';
+import { APP, RIJ_DELEN } from './config.js';
 import { kanServer } from './meldingen.js';
 
 // waar je vandaan kwam: de naam op de terugknop, en hoe je er weer komt
-export const BLAD = { route: ['Route', 'tab:route'], plannen: ['Route', 'tab:route'], plan: ['Je plan'], open: ['Open', 'os:stand'], sneeuw: ['Sneeuw en weer', 'os:sneeuw'], weer: ['Weer', 'weer'], vandaag: ['Vandaag', 'vandaag'], eten: ['Eten', 'tab:eten'], dag: ['Mijn dag'], dagen: ['Alle dagen', 'dagen'], filter: ['Kaartlagen', 'filter'], groep: ['Groep', 'groep'], meer: ['Meer', 'meer'], instellingen: ['Instellingen', 'instellingen'], over: ['Over deze kaart', 'over'], harry: ['Handige Harry', 'harry'] };
+export const BLAD = { route: ['Route', 'tab:route'], plannen: ['Route', 'tab:route'], plan: ['Je plan'], open: ['Open', 'os:stand'], sneeuw: ['Sneeuw en weer', 'os:sneeuw'], weer: ['Weer', 'weer'], vandaag: ['Vandaag', 'vandaag'], druk: ['Drukte', 'drukte'], eten: ['Eten', 'tab:eten'], dag: ['Mijn dag'], dagen: ['Alle dagen', 'dagen'], filter: ['Kaartlagen', 'filter'], groep: ['Groep', 'groep'], meer: ['Meer', 'meer'], instellingen: ['Instellingen', 'instellingen'], over: ['Over deze kaart', 'over'], harry: ['Handige Harry', 'harry'] };
 const MAX = 20, kaal = h => String(h).replace(/<[^>]+>/g, '');
 
 export function maakHelpscherm(x) {
   const { $, D, S, GB, net, toon, melding, icoon, schakel, doe, kan, deel } = x, wacht = ms => new Promise(r => setTimeout(r, ms));
   let van = null, l = [], nr = 0; // l = het gesprek, het nieuwste eerst
   const ios = /iP(?:hone|ad|od)/.test(navigator.userAgent), ai = () => x.ai?.vraagHarry ? x.ai.aiStand?.() ?? 'ja' : 'uit';
-  const k = () => ({ app: APP, ios, stand: !!GB.stand, bus: !!net()?.bus, sat: !!GB.satelliet, winterfoto: !!GB.winterfoto, cams: !!GB.cams, tel: !!GB.tel, ch: GB.hulp === 'ch', gebied: GB.naam, groep: !!G.sleutel, thuis: !!S.thuis, push: kanServer(), mb: S.apk > 1 ? Math.round(S.apk / 1e6) : 0, stapmeld: !!window.PistekaartApp?.routeZet, koppel: !!window.PistekaartApp?.cameraKan && window.PistekaartApp.cameraKan() !== 'nee', weer: kan('weer'), meer: kan('meer'), feedback: kan('feedback'), ai: ['ja', 'vraag'].includes(ai()) });
+  const k = () => ({ app: APP, ios, stand: !!GB.stand, bus: !!net()?.bus, sat: !!GB.satelliet, winterfoto: !!GB.winterfoto, cams: !!GB.cams, tel: !!GB.tel, rij: !!GB.schil, deel: RIJ_DELEN, ch: GB.hulp === 'ch', gebied: GB.naam, groep: !!G.sleutel, thuis: !!S.thuis, push: kanServer(), mb: S.apk > 1 ? Math.round(S.apk / 1e6) : 0, stapmeld: !!window.PistekaartApp?.routeZet, koppel: !!window.PistekaartApp?.cameraKan && window.PistekaartApp.cameraKan() !== 'nee', weer: kan('weer'), meer: kan('meer'), feedback: kan('feedback'), ai: ['ja', 'vraag'].includes(ai()) });
 
   // ---------- wat je vroeg en Harry niet wist: alleen op deze telefoon
   const open_ = () => haal('hulpvragen', []), zetOpen = q => bewaar('hulpvragen', q.slice(0, MAX));

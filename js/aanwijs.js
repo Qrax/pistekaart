@@ -12,7 +12,7 @@ import { icoon } from './iconen.js';
 import { klein } from './fbbeeld.js';
 
 const BRON = new Set(['relief', 'sat15', 'sat16', 'rand', 'basis', 'terrein', 'zacht', 'pistes', 'liften', 'liftpunt', 'namen', 'nauw', 'vlak', 'vlakken', 'plekken', 'keuze', 'cams', 'sneeuw', 'baan', 'busnet', 'busnethalte']);
-const OPENBAAR = new Set(['open', 'weer', 'sneeuw', 'filter', 'cam', 'gebieden', 'nieuw', 'over']), NABIJ = new Set(['eten', 'wens', 'rondjes', 'rondje']); // NABIJ: een lijst vanaf jouw plek. Zonder gps begint hij in het midden van de kaart, dan mag hij er gewoon op
+const OPENBAAR = new Set(['open', 'weer', 'sneeuw', 'filter', 'cam', 'gebieden', 'nieuw', 'over']), NABIJ = new Set(['eten', 'wens', 'rondjes', 'rondje', 'druk']); // NABIJ: een lijst vanaf jouw plek. Zonder gps begint hij in het midden van de kaart, dan mag hij er gewoon op
 const VAST = '.seg,.terugknop,.kn,#balk,#knoppen', REGEL = '.rij,.maten > *,.acties > *,p,small,h2,h3,li,summary,td,th,.k,.opt,.tip,.chip', NOOIT = ['kaart', 'fbbalk', 'fbkijk', 'melding', 'begin', 'vraag', 'valalarm', 'noodbalk', 'zakstand', 'tour'];
 const PLEK = /hiervandaan|hemelsbreed|vandaan|vlakbij|dichtbij|dichtstbij|thuis|naar huis|slaap|\bjij\b|\bjou\b|bij je\b|je plek|jouw plek|je bent|je was|waar je|gereden|gevallen/i, VER = /^\s*[\d.,]+\s*k?m\s*$/;
 const STIP = { ik: 'De stip van jezelf', lid: 'De stip van iemand uit je groep', noodstip: 'De stip van iemand die viel', fpunt: 'Een foto op de kaart', valpunt: 'Een val op de kaart' };
