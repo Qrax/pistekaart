@@ -16,7 +16,7 @@ const OPENBAAR = new Set(['open', 'weer', 'sneeuw', 'filter', 'cam', 'gebieden',
 const VAST = '.seg,.terugknop,.kn,#balk,#knoppen', REGEL = '.rij,.maten > *,.acties > *,p,small,h2,h3,li,summary,td,th,.k,.opt,.tip,.chip', NOOIT = ['kaart', 'fbbalk', 'fbkijk', 'melding', 'begin', 'vraag', 'valalarm', 'noodbalk', 'zakstand', 'tour'];
 const PLEK = /hiervandaan|hemelsbreed|vandaan|vlakbij|dichtbij|dichtstbij|thuis|naar huis|slaap|\bjij\b|\bjou\b|bij je\b|je plek|jouw plek|je bent|je was|waar je|gereden|gevallen/i, VER = /^\s*[\d.,]+\s*k?m\s*$/;
 const STIP = { ik: 'De stip van jezelf', lid: 'De stip van iemand uit je groep', noodstip: 'De stip van iemand die viel', fpunt: 'Een foto op de kaart', valpunt: 'Een val op de kaart' };
-const BOVEN = { zoekknop: 'Zoeken', khulp: 'Hulp', groepknop: 'Groep', standchip: 'Vandaag', weerchip: 'Weer', huischip: 'Naar huis', volgchip: 'Volgen', laadchip: 'Laden', plekbalk: 'Je plek', bron: 'Bronnen', greep: 'Blad groter of kleiner', bladhulp: 'Hulp', kpraat: 'Praten met de kaart' };
+const BOVEN = { zoekknop: 'Zoeken', khulp: 'Hulp', eetchip: 'Eten dichtbij', tabgroep: 'Groep', standchip: 'Vandaag', weerchip: 'Weer', huischip: 'Naar huis', volgchip: 'Volgen', laadchip: 'Laden', plekbalk: 'Je plek', bron: 'Bronnen', greep: 'Blad groter of kleiner', bladhulp: 'Hulp', kpraat: 'Praten met de kaart' };
 const RED = '#ff3b30', wacht = ms => new Promise(ok => setTimeout(ok, ms)), tijdig = (p, ms) => Promise.race([p, wacht(ms).then(() => { throw new Error('traag'); })]), kort = (t, n = 48) => { const s = [...String(t || '').replace(/\s+/g, ' ').trim()]; return s.length > n ? s.slice(0, n - 3).join('').trim() + '...' : s.join(''); };
 
 export function maakAanwijs({ map, D, S, bladOp, naamPiste, geschiedenis }) {

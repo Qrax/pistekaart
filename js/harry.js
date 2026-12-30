@@ -35,7 +35,7 @@ export const RONDE = k => [
   { t: 'Zeg waar je heen wilt', z: () => k.zie('#kpraat') ? 'Typ het bovenaan, of tik op de microfoon en zeg het. Je krijgt de weg over de pistes en liften.' : 'Typ het bovenaan. Je krijgt de weg over de pistes en liften.', waar: '#zoekknop, #kpraat', doe: k.kaart },
   { t: 'Begin met Vandaag', z: () => `Het weer, ${k.GB.stand ? 'wat er open is, ' : ''}je plan en hoe laat je terug moet. ’s Ochtends gaat hij een keer vanzelf open.`, waar: '.vd-c', doe: () => k.doe('vandaag') },
   { t: 'Hou je dag bij', z: () => `Tik bij je eerste lift op Start. Je ziet je afdalingen, hoogtemeters en topsnelheid.${k.APP ? ' Dat gaat door met het scherm uit.' : ' In de browser telt hij alleen met de kaart in beeld.'}`, waar: '[data-do^="dagaan:"]', doe: () => k.doe('tab:dag') },
-  { h: 'blij', t: 'Ski samen', z: 'Hier zit je groep: zie waar iedereen is en spreek af. Mij vind je terug bij Vandaag. De borden en de pistedienst gaan altijd voor.', waar: '#groepknop', doe: k.kaart },
+  { h: 'blij', t: 'Ski samen', z: 'Hier zit je groep: zie waar iedereen is en spreek af. Mij vind je terug bij Vandaag. De borden en de pistedienst gaan altijd voor.', waar: '#tabgroep', doe: k.kaart },
 ];
 export const KOPJES = { berg: 'Op de berg', dag: 'Je dag', samen: 'Samen en veilig', kaart: 'De kaart' };
 export const ONDERWERPEN = k => [
@@ -51,7 +51,7 @@ export const ONDERWERPEN = k => [
     { t: 'Zeggen kan ook', z: 'Tik op de microfoon en zeg bijvoorbeeld: waar is de dichtstbijzijnde wc.', waar: '#kpraat', doe: k.kaart, als: () => k.zie('#kpraat') },
     { t: 'De weg naar huis', z: 'Zeg een keer waar je slaapt. Daarna plan je met een tik de weg terug.', waar: '[data-do=huis].opt, [data-do="kies:thuis"].opt', doe: () => k.doe('rt:route') }] },
   { k: 'open', bij: 'berg', i: 'open', c: '#2a9d4a', t: 'Zien wat er open is', u: 'Liften en pistes, per station', als: () => !!k.GB.stand, l: [
-    { t: 'Open of dicht', z: 'Per station zie je welke liften en pistes open zijn. De tijd erbij zegt hoe vers dat is.', waar: ['details[open] > summary', '[data-do="tab:open"]'], doe: () => k.doe('os:stand') }] },
+    { t: 'Open of dicht', z: 'Per station zie je welke liften en pistes open zijn. De tijd erbij zegt hoe vers dat is.', waar: ['details[open] > summary', '[data-do="tab:meer"]'], doe: () => k.doe('os:stand') }] },
   { k: 'weer', bij: 'berg', i: 'zonwolk', c: '#1f7fd1', t: 'Het weer bekijken', u: 'Per uur, met sneeuw en webcams', l: [
     { t: 'Tik op het weer', z: 'Naast Vandaag staat hoe koud het boven is. Tik erop voor al het weer.', waar: '#weerchip', doe: k.kaart },
     { t: 'Alles over het weer', z: () => `Per uur en per dag, boven en in het dorp. Eronder staan zon en mist op de kaart${k.GB.cams ? ', de webcams' : ''}${k.GB.stand ? ' en de sneeuw' : ''}.`, waar: ['.weer', '.wr-k'], doe: () => k.doe('weer') }] },
@@ -80,15 +80,15 @@ export const ONDERWERPEN = k => [
   { k: 'invoer', bij: 'dag', i: 'offline', c: '#0a84ff', t: 'Een dag uit een andere app', u: 'Slopes, Strava, Garmin of Apple Watch', l: [
     { t: 'Kies het bestand', z: 'Bewaar je dag in die andere app als bestand en kies het hier. Dan staat hij in Mijn dag.', waar: '[data-do=invoerkies]', doe: () => k.doe('invoer') }] },
   { k: 'groep', bij: 'samen', i: 'groep', c: '#5e5ce6', t: 'Je groep zien', u: 'Waar iedereen is, en afspreken', l: [
-    { t: 'Je groep', z: () => k.inGroep() ? 'Zie op de kaart waar iedereen is. Jij kiest zelf of je je plek deelt.' : 'Maak een groep of vul een code in. Daarna zie je op de kaart waar iedereen is.', waar: '#groepknop', doe: () => k.samen('groep') },
+    { t: 'Je groep', z: () => k.inGroep() ? 'Zie op de kaart waar iedereen is. Jij kiest zelf of je je plek deelt.' : 'Maak een groep of vul een code in. Daarna zie je op de kaart waar iedereen is.', waar: '#tabgroep', doe: () => k.samen('groep') },
     { t: 'Afspreken', z: 'Ik zoek een plek waar iedereen snel kan zijn, om te eten of bij een lift. Je stuurt hem naar de groep.', waar: '[data-do^="afsoort:"], [data-do^="afkies:"]', doe: () => k.samen('spreekaf'), als: k.inGroep }] },
   { k: 'val', bij: 'samen', i: 'val', c: '#ff3b30', t: 'Vallen en het alarm', u: 'Tellen, en hulp na een harde val', l: [
     { t: 'Tellen en alarm', z: 'Mijn dag telt je vallen. Het alarm na een harde val zet je hier zelf aan. Het belt nooit zelf 112.', waar: '[data-do="valzet:alarm"]', doe: () => k.doe('valkeuze') }] },
   { k: 'offline', bij: 'kaart', i: 'offline', c: '#0a84ff', t: 'Zonder internet', u: 'Werkt hij straks op de berg?', l: [
-    { t: 'Zonder internet', z: () => k.zie('#netrij[data-staat=klaar]') ? 'Alles staat op je telefoon. Zonder internet zie je de laatste stand, met de tijd erbij.' : 'Hier staat of de kaart al op je telefoon staat. Is hij nog bezig, laat hem dan even open met internet.', waar: '#netrij', doe: () => k.doe('meer') }] },
+    { t: 'Zonder internet', z: () => k.zie('#netrij[data-staat=klaar]') ? 'Alles staat op je telefoon. Zonder internet zie je de laatste stand, met de tijd erbij.' : 'Hier staat of de kaart al op je telefoon staat. Is hij nog bezig, laat hem dan even open met internet.', waar: '#netrij', doe: () => k.doe('instellingen') }] },
   { k: 'stijl', bij: 'kaart', i: 'lagen', c: '#e0a100', t: 'De kaart mooier maken', u: 'Satelliet, donker en grotere letters', l: [
     { t: 'Kies hoe hij eruitziet', z: 'Tik op een voorbeeld, de kaart erboven verandert meteen mee.', waar: '.stijlen', doe: () => k.doe('filter') },
-    { t: 'Donker en letters', z: 'Die zitten bij Meer, achter de drie puntjes op de kaart. Daar zoek je ook naar updates.', waar: '[data-do^="thema:"]', doe: () => k.doe('meer') }] },
+    { t: 'Donker en letters', z: 'Die zitten onderin bij Meer, onder Instellingen. Daar zoek je ook naar updates.', waar: '[data-do^="thema:"]', doe: () => k.doe('instellingen') }] },
 ].filter(o => (!o.kan || k.kan(o.kan)) && (!o.als || o.als())).map(o => ({ ...o, l: o.l.filter(s => !s.als || s.als()) })).filter(o => o.l.length);
 
 // ---------- een enkele tip op het goede moment: hoogstens een per dag, elke tip een keer, nooit terwijl je dag, route of plan loopt

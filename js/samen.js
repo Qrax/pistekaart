@@ -230,7 +230,8 @@ export function maakSamen(x) {
       g.forEach((b, i) => { over.delete(b); const e = b.m.getElement(), t = e.querySelector('b'), tekst = n === 1 ? e.dataset.naam : i ? '' : n < 4 ? en(g.map(q => q.m.getElement().dataset.naam)) : n + ' samen'; b.m.setOffset(n === 1 ? [0, 0] : [cx - b.p.x + (i - (n - 1) / 2) * 24, cy - b.p.y]); if (t.textContent !== tekst) t.textContent = tekst; t.style.translate = n > 1 && !i ? (n - 1) * 12 + 'px' : ''; });
     }
   }
-  function knop() { const b = $('#groepknop'), m = G.sleutel && G.ik; b.innerHTML = m ? avatar(m) : icoon('groep'); b.setAttribute('aria-label', m ? `Groep, je bent ${m.naam}` : 'Groep'); }
+  // onderin bij Groep staat je eigen rondje zodra je bent ingelogd
+  function knop() { const b = $('#tabgroep'), m = G.sleutel && G.ik; $('.i', b).innerHTML = m ? avatar(m) : icoon('groep'); if (m) b.setAttribute('aria-label', `Groep, je bent ${m.naam}`); else b.removeAttribute('aria-label'); }
   // waarom je stip er wel of niet staat
   const deelNu = () => !groep.deelTijd() ? '<b>Je plek gaat nu niet mee</b>, dat gebeurt alleen tussen 8:00 en 19:00.' : !S.gps ? '<b>Nog geen gps</b>, dus je plek gaat nog niet mee. Duurt het lang, zet dan locatie aan.' : !S.binnen ? '<b>Je bent buiten het skigebied</b>, dus je plek gaat nu niet mee.' : !navigator.onLine || G.fout ? '<b>Geen verbinding</b>, je plek gaat mee zodra er weer internet is.' : groep.bijThuis(S.gps.ll) ? '<b>Je bent bij Thuis</b>, dus je plek gaat nu niet mee.' : '<b>De groep ziet nu waar je bent.</b>';
   // wie de code heeft kan jouw naam aantikken. Heb je al een telefoon, dan vragen we het hier aan jou
@@ -244,7 +245,7 @@ export function maakSamen(x) {
   }
   function toonGroep(meer) {
     if (G.sleutel && haal('kopienog', null)) return nogKiezen();
-    x.routeKlein(); tabAan('kaart');
+    x.routeKlein(); tabAan('groep');
     if (!G.sleutel) return kring.buiten();
     const s = G.stand, ik = G.ik, l = (s?.leden || []).filter(m => m.id !== ik.id).sort((a, b) => (b.plek?.t || 0) - (a.plek?.t || 0) || a.naam.localeCompare(b.naam)), met = l.filter(m => m.plek), zonder = l.filter(m => !m.plek), week = S.klas === 'week', per = new Map();
     for (const d of s?.dagen || []) if (week ? d.dag > dag(new Date(Date.now() - 7 * 864e5)) : d.dag === vandaag()) { const q = per.get(d.lid) || { lid: d.lid, af: 0, daal: 0, m: 0, top: 0 }; q.af += d.af; q.daal += d.daal; q.m += d.m; q.top = Math.max(q.top, d.top); per.set(d.lid, q); }
@@ -265,7 +266,7 @@ export function maakSamen(x) {
   }
   async function toonNamen(code) {
     let l, g; try { ({ leden: l, groep: g } = await groep.namen(code)); } catch (e) { return melding(e.code === 403 ? 'Die code klopt niet. Kijk nog eens in de groepsapp.' : e.code === 429 ? 'Te vaak geprobeerd. Wacht een uur.' : 'Geen verbinding. Probeer het zo nog eens.', 'Opnieuw', () => vraagCode(code)); }
-    S.inlog = code; tabAan('kaart'); const zelf = g && !g.vast; toon(`<h2>Wie ben je?</h2><p class="bij na0">${zelf ? `Je komt in ${esc(g.naam)}. ` : ''}Tik op je naam. Dat is alles, een wachtwoord is er niet.</p>${zelf ? '<div class="kn"><button class="k hoofd" data-do="groepikniet">Ik sta er nog niet bij</button></div>' : ''}<div class="groep">${l.map(m => `<button class="rij pijl" data-do="${m.google && kring.kan ? 'google:in' : 'groepik:' + m.id}">${avatar(m)}<span class="m"><b>${esc(m.naam)}</b><small>${m.bord ? 'Snowboard' : 'Ski'}${m.google ? ', logt in met Google' : ''}</small></span></button>`).join('')}</div>`, { id: 'groepnamen', vol: true });
+    S.inlog = code; tabAan('groep'); const zelf = g && !g.vast; toon(`<h2>Wie ben je?</h2><p class="bij na0">${zelf ? `Je komt in ${esc(g.naam)}. ` : ''}Tik op je naam. Dat is alles, een wachtwoord is er niet.</p>${zelf ? '<div class="kn"><button class="k hoofd" data-do="groepikniet">Ik sta er nog niet bij</button></div>' : ''}<div class="groep">${l.map(m => `<button class="rij pijl" data-do="${m.google && kring.kan ? 'google:in' : 'groepik:' + m.id}">${avatar(m)}<span class="m"><b>${esc(m.naam)}</b><small>${m.bord ? 'Snowboard' : 'Ski'}${m.google ? ', logt in met Google' : ''}</small></span></button>`).join('')}</div>`, { id: 'groepnamen', vol: true });
   }
   async function vraagCode(was = '') { const c = await vraag('Groepscode', 'Die staat in jullie groepsapp.', { invoer: was, ok: 'Verder' }); if (c) toonNamen(c); }
   async function inloggen(id) {
@@ -273,7 +274,7 @@ export function maakSamen(x) {
   }
   // nieuweNaam: net zelf toegevoegd; zeker: we weten al wie het is, via Google
   function welkom(k, nieuweNaam, zeker) {
-    S.nieuweNaam = !!nieuweNaam; bewaar('kopienog', { k, nieuw: S.nieuweNaam, zeker: !!zeker, net: !!S.netGemaakt }); R.bord = !!G.ik.bord; bewaar('route', R); knop(); tekenLeden(); afspreken.tik(true); /* van een vorige groep blijft er niets op de kaart staan */ tabAan('kaart');
+    S.nieuweNaam = !!nieuweNaam; bewaar('kopienog', { k, nieuw: S.nieuweNaam, zeker: !!zeker, net: !!S.netGemaakt }); R.bord = !!G.ik.bord; bewaar('route', R); knop(); tekenLeden(); afspreken.tik(true); /* van een vorige groep blijft er niets op de kaart staan */ tabAan('groep');
     toon(`<div class="over"><span class="av groot" style="--k:${LIDKLEUR[((G.ik.nr || G.ik.id) - 1) % 8]}">${esc(eerste(G.ik.naam))}</span><h2>Hoi ${esc(G.ik.naam)}</h2></div><div class="groep rust">Wil je dat de groep ziet waar je bent? Je plek gaat elke dag van 8:00 tot 19:00 mee, alleen in het skigebied. Ook je dagtotalen gaan mee: je snelheid, hoogtemeters, welke pistes je reed en hoe vaak je viel, niet je gps-lijn. Je zet het altijd weer uit bij Groep.</div>${G.wacht ? tip(`Er is al een telefoon of browser ingelogd als ${esc(G.ik.naam)}. Ben jij dat ook? Zeg daar bij Groep even ja, dan komen je oude dagen mee.`, 'kalm', 'groep') : ''}<div class="kn"><button class="k hoofd" data-do="deelalles:1">Deel alles met de groep</button><button class="k" data-do="deelalles:0">Nu niet</button>${zeker || S.netGemaakt ? '' : '<button class="k los" data-do="nietik">Ik ben iemand anders</button>'}</div>`, { id: 'groepwelkom', vol: true });
   }
   // het welkomblad ging dicht zonder keuze: vraag het nog eens, want tot dan doet deze telefoon niets met de groep

@@ -9,7 +9,7 @@ import { APP } from './config.js';
 import { kanServer } from './meldingen.js';
 
 // waar je vandaan kwam: de naam op de terugknop, en hoe je er weer komt
-export const BLAD = { route: ['Route', 'tab:route'], plannen: ['Route', 'tab:route'], plan: ['Je plan'], open: ['Open', 'os:stand'], sneeuw: ['Sneeuw en weer', 'os:sneeuw'], weer: ['Weer', 'weer'], vandaag: ['Vandaag', 'vandaag'], eten: ['Eten', 'tab:eten'], dag: ['Mijn dag'], dagen: ['Alle dagen', 'dagen'], filter: ['Kaartlagen', 'filter'], groep: ['Groep', 'groep'], meer: ['Meer', 'meer'], over: ['Over deze kaart', 'over'], harry: ['Handige Harry', 'harry'] };
+export const BLAD = { route: ['Route', 'tab:route'], plannen: ['Route', 'tab:route'], plan: ['Je plan'], open: ['Open', 'os:stand'], sneeuw: ['Sneeuw en weer', 'os:sneeuw'], weer: ['Weer', 'weer'], vandaag: ['Vandaag', 'vandaag'], eten: ['Eten', 'tab:eten'], dag: ['Mijn dag'], dagen: ['Alle dagen', 'dagen'], filter: ['Kaartlagen', 'filter'], groep: ['Groep', 'groep'], meer: ['Meer', 'meer'], instellingen: ['Instellingen', 'instellingen'], over: ['Over deze kaart', 'over'], harry: ['Handige Harry', 'harry'] };
 const MAX = 20, kaal = h => String(h).replace(/<[^>]+>/g, '');
 
 export function maakHelpscherm(x) {

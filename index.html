@@ -74,20 +74,19 @@ requestAnimationFrame(() => {
 <header id="boven">
   <button id="zoekknop" class="zoekbalk glas" data-do="zoek"><span class="i" data-i="zoek"></span><span>Zoek piste, lift of eten</span></button>
   <button id="khulp" data-do="helpdesk" aria-label="Hulp"><span class="i" data-i="helpdesk"></span></button>
-  <button id="groepknop" class="glas" data-do="groep" aria-label="Groep"><span class="i" data-i="groep"></span></button>
   <button id="standchip" class="chip glas" data-do="vandaag" aria-label="Vandaag. Stand laden"><i class="stip"></i><b>Vandaag</b><span>Stand laden</span></button>
   <button id="weerchip" class="chip glas" data-do="weer" aria-label="Weer"><span class="i" data-i="zonwolk"></span><b hidden></b></button>
   <button id="huischip" class="chip glas" data-do="huis" hidden><i class="stip"></i><span></span></button>
   <button id="volgchip" class="chip glas" data-do="volg" hidden><i class="stip"></i><span></span></button>
-  <button id="laadchip" class="chip laad glas" data-do="meer" hidden><span></span></button>
+  <button id="laadchip" class="chip laad glas" data-do="instellingen" hidden><span></span></button>
 </header>
+<button id="eetchip" class="chip glas" data-do="tab:eten" hidden><span class="i" data-i="eten"></span><span>Eten dichtbij</span></button>
 
 <div id="knoppen">
   <button class="rk los noord glas" id="knoord" data-do="noord" aria-label="Noorden boven" hidden><svg viewBox="0 0 24 24"><path d="M12 3l4.2 9H7.8z" fill="#ff3b30"/><path d="M12 21l4.2-9H7.8z" fill="#aeaeb2"/></svg></button>
   <div class="stapel glas">
     <button class="rk" data-do="filter" aria-label="Kaartlagen"><span class="i" data-i="lagen"></span></button>
     <button class="rk" id="k3d" data-do="3d" aria-label="Kaart kantelen" aria-pressed="false"><b>3D</b></button>
-    <button class="rk" id="kmeer" data-do="meer" aria-label="Meer"><span class="i" data-i="meer"></span></button>
     <button class="rk" id="kzon" data-do="zon" aria-label="Zon en schaduw" aria-pressed="false"><span class="i" data-i="zon"></span></button>
     <button class="rk" id="kmist" data-do="mist" aria-label="Zicht en mist" aria-pressed="false"><span class="i" data-i="mist"></span></button>
   </div>
@@ -109,8 +108,8 @@ requestAnimationFrame(() => {
   <button data-do="tab:kaart" class="aan"><span class="i" data-i="kaart"></span>Kaart</button>
   <button data-do="tab:route"><span class="i" data-i="route"></span>Route</button>
   <button data-do="tab:dag" id="tabdag"><span class="i" data-i="dag"></span>Mijn dag</button>
-  <button data-do="tab:open"><span class="i" data-i="open"></span>Open</button>
-  <button data-do="tab:eten"><span class="i" data-i="eten"></span>Eten</button>
+  <button data-do="tab:groep" id="tabgroep"><span class="i" data-i="groep"></span>Groep</button>
+  <button data-do="tab:meer" id="tabmeer"><span class="i" data-i="meer"></span>Meer</button>
 </nav>
 
 <div id="zoeker" hidden>

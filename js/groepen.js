@@ -36,12 +36,12 @@ export function maakGroepen(x, y) { // y: wat samen.js deelt: avatar, toonGroep,
   }
   const linkVan = () => `${BASIS.replace(/index\.html$/, '')}#groep=${G.code}`;
   function nodig() {
-    if (!G.code) return melding('Vraag de link aan iemand anders in de groep.'); tabAan('kaart');
+    if (!G.code) return melding('Vraag de link aan iemand anders in de groep.'); tabAan('groep');
     toon(`<h2>Nodig iemand uit</h2><p class="bij na0">Laat deze code scannen met de camera, of stuur de link.</p><div class="groep qrvak">${qrSvg(linkVan(), 'QR-code met de link van je groep')}<b class="cijfer">${G.code.replace(/^(....)(....)$/, '$1 $2')}</b><small>${esc(G.groep?.naam || 'Jullie groep')}</small></div>
       <div class="kn"><button class="k hoofd" data-do="stuurlink">${icoon('deel')}Stuur de link</button><button class="k" data-do="groep">Klaar</button></div><p class="bij na">Wie de link heeft kan in de groep. Stuur hem dus alleen naar mensen die mee zijn.</p>`, { id: 'groepnodig', vol: true });
   }
   function beheer() {
-    const l = (G.stand?.leden || []).filter(m => m.id !== G.ik.id); tabAan('kaart');
+    const l = (G.stand?.leden || []).filter(m => m.id !== G.ik.id); tabAan('groep');
     toon(`<h2>Groep beheren</h2><p class="bij na0">${esc(G.groep?.naam || '')}</p>${l.length ? `<div class="groep">${l.map(m => `<div class="rij stil">${y.avatar(m)}<span class="m"><b>${esc(m.naam)}</b><small>${m.bord ? 'Snowboard' : 'Ski'}</small></span><button class="weghaal" data-do="lidweg:${m.id}">Haal weg</button></div>`).join('')}</div>` : '<p class="bij na">Je bent nog alleen. Nodig eerst iemand uit.</p>'}
       <div class="kn"><button class="k" data-do="groep">Klaar</button><button class="k stop" data-do="groepweg">Wis de hele groep</button></div><p class="bij na">${G.groep?.google ? 'Je beheert deze groep op elke telefoon waarop je met Google inlogt.' : 'Alleen deze telefoon kan de groep beheren.' + (google.kan ? ' Koppel Google, dan kan het ook vanaf een nieuwe telefoon.' : '')}</p>`, { id: 'groepbeheer', vol: true });
   }

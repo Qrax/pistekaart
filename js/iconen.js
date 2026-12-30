@@ -54,6 +54,7 @@ P.mic = '<rect x="9" y="2.8" width="6" height="11.4" rx="3"/><path d="M5.4 11.2a
 P.vlieg = '<circle cx="5.7" cy="6.3" r="2.8"/><circle cx="18.3" cy="6.3" r="2.8"/><circle cx="5.7" cy="17.7" r="2.8"/><circle cx="18.3" cy="17.7" r="2.8"/><path d="M7.7 8.3l2.2 2.2M16.3 8.3l-2.2 2.2M7.7 15.7l2.2-2.2M16.3 15.7l-2.2-2.2"/><rect x="9.4" y="9.4" width="5.2" height="5.2" rx="1.6"/>';
 P.rondje = P.stoeltjeslift; // beste rondjes: een lift, want ronde pijlen lijken op verversen
 P.bewaar = '<path d="M7.6 3.8h8.8a1.6 1.6 0 0 1 1.6 1.6v14.8l-6-4.4-6 4.4V5.4a1.6 1.6 0 0 1 1.6-1.6z"/>'; // een bladwijzer; een ster is altijd een cijfer
+P.tandwiel = '<circle cx="12" cy="12" r="2.9"/><path d="M9.7 5.7L10.5 3.0L13.5 3.0L14.3 5.7L14.9 5.9L17.3 4.6L19.4 6.7L18.1 9.1L18.3 9.7L21.0 10.5L21.0 13.5L18.3 14.3L18.1 14.9L19.4 17.3L17.3 19.4L14.9 18.1L14.3 18.3L13.5 21.0L10.5 21.0L9.7 18.3L9.1 18.1L6.7 19.4L4.6 17.3L5.9 14.9L5.7 14.3L3.0 13.5L3.0 10.5L5.7 9.7L5.9 9.1L4.6 6.7L6.7 4.6L9.1 5.9z"/>';
 P.meer = '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.6"/>';
 P.cadeau = '<path d="M4.8 12v7a1.6 1.6 0 0 0 1.6 1.6h11.2a1.6 1.6 0 0 0 1.6-1.6v-7M3.4 8h17.2v4H3.4zM12 8v12.6M12 8C7.4 8 6.5 3.4 9.2 3.4 11.2 3.4 12 6 12 8zM12 8c4.6 0 5.5-4.6 2.8-4.6C12.8 3.4 12 6 12 8z"/>';
 P.wijs = '<path d="M12 2.8v3.4M12 17.8v3.4M2.8 12h3.4M17.8 12h3.4"/><circle cx="12" cy="12" r="6.4"/><path d="M12 12h.01" stroke-width="3.4"/>';
