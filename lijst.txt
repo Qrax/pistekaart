@@ -1,9 +1,9 @@
-sig MEQCIBZWm9bekpDhLf07j+ONgvKS8zqoJ58fyFYNrYQG9kevAiByklfP+KxkxTgfnWa3wrviz66vu+eivSFMwRuniYcdmA==
+sig MEQCIAvZfK2iH1o2P5CSd9Usg5ySIKAdhiDJPXKFYjy1Xk7YAiAV4Ly/xZRXIQIJW6G31b2Dm6c7eD8FRMht+hURYVxQ4w==
 pistekaart 1
-nr 1798589124
+nr 1798593410
 versie 2026-12-29 6c944c7d
 min 4
-app 4 1.3 36e3c296778b526c873e721c730be35651b1c3da34b8593d71c3e29151c83372 42007298 https://github.com/Qrax/pistekaart/releases/download/app-1.3/pistekaart.apk
+app 5 1.4 d1bfab9f67e164cc5bdc8f57dea0bf72d270b0db5045f3755049b3e12f147374 54548228 https://github.com/Qrax/pistekaart/releases/download/app-1.4/pistekaart.apk
 f ea1caa005e807dc5c0c2e0967099f0f3c164b28ece51edb16b7ca6447f6a51d4 1714 google.html
 f e570783c02d4eed46df96454d68f03c8182804707e4f695f8006784543b06ebe 11711 index.html
 f 536261249c3fd20a7c68cdb1d4934255054ab9109242f9077def831ed3d967ad 601 manifest.webmanifest
