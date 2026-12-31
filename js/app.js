@@ -24,6 +24,8 @@ import { maakReis } from './reis.js';
 import { maakVallen } from './valscherm.js';
 import { Toppen, REKEN } from './topsnel.js';
 import { maakTopscherm } from './topscherm.js';
+import { maakTijden } from './tijdscherm.js';
+import { tijd } from './tijden.js';
 import { maakInvoer } from './invoerscherm.js';
 import { maakCamera } from './camerascherm.js';
 import { leesFoto, gpsUitGpmf } from './fotolees.js';
@@ -61,7 +63,7 @@ const D = {}; let map, net, stand, samen, nieuw, gebieden;
 let deelDag, invoer, buslijnen, camera, cams, functies, rijen;
 let sneeuw;
 let groepsDag, reis;
-let vallen, topscherm;
+let vallen, topscherm, tijden;
 let wens, onderweg, rondjes, meer;
 let vlucht;
 let drieD;
@@ -130,7 +132,7 @@ const blad = $('#blad'), inhoud = $('#inhoud');
 let bladOp = null;
 const B = { open: false, vol: false, laag: false, y: 0, weg: 0 };
 // bladen die iets op de kaart tekenen: omlaag slepen maakt ze laag in plaats van weg, dan blijft het op de kaart staan
-const BIJDAG = ['dag', 'vallen', 'valbij', 'groepsdag', 'groepskaart', 'jacht', 'jachtst'], BLIJFT = [...BIJDAG, 'plan', 'afspraak', 'buslijn', 'bushalte', 'fotoklok', 'cam'], gekozen = () => /^(?:[plq]\d+|x|rondje)$/.test(bladOp || ''), kanLaag = () => smal() && (gekozen() || BLIJFT.includes(bladOp)) && !nieuw?.bezig(); // gekozen: een piste, lift, plek of punt dat je aantikte
+const BIJDAG = ['dag', 'vallen', 'valbij', 'groepsdag', 'groepskaart', 'jacht', 'jachtst'], BLIJFT = [...BIJDAG, 'plan', 'afspraak', 'buslijn', 'bushalte', 'fotoklok', 'cam', 'tijd'], gekozen = () => /^(?:[plq]\d+|x|rondje)$/.test(bladOp || ''), kanLaag = () => smal() && (gekozen() || BLIJFT.includes(bladOp)) && !nieuw?.bezig(); // gekozen: een piste, lift, plek of punt dat je aantikte
 const smal = () => !matchMedia('(min-width: 820px), (min-width: 600px) and (max-height: 500px)').matches, balkHoog = () => innerHeight - $('#balk').getBoundingClientRect().top;
 // half open: het antwoord van een route of plan, met Start, komt altijd boven de tabbalk uit
 const halfHoog = () => { const g = bladOp === 'groepskaart' && $(innerHeight < 720 ? '.gdwie' : '.gdwie + .bij', blad); if (g) return Math.min(innerHeight * .6, g.getBoundingClientRect().bottom - blad.getBoundingClientRect().top + inhoud.scrollTop + balkHoog() + 14); /* waar reed iedereen: tot en met de namen, de rest is kaart */ const d = bladOp === 'dag' && !nieuw?.bezig() && $('.tegels', blad); if (d) return Math.min(innerHeight * .74, Math.max(innerHeight * .57, 440), d.getBoundingClientRect().bottom - blad.getBoundingClientRect().top + inhoud.scrollTop + balkHoog() + 44); /* Mijn dag: tot en met de cijfers en een stuk van de knop, de rest is kaart */ const t = $('.totaal', blad), n = t ? t.getBoundingClientRect().bottom - blad.getBoundingClientRect().top + inhoud.scrollTop + balkHoog() + 12 : 0; return Math.max(Math.min(innerHeight * .74, Math.max(innerHeight * .57, 440)), Math.min(n, innerHeight * .8)); };
@@ -261,6 +263,7 @@ function toonPiste(id, vlieg) {
     <div class="acties">${knopA('naar:p:' + id, 'route', 'Route', { hoofd: true, lang: 'Route naar deze piste' })}${knopA('gereden:' + id, 'vink', jacht?.heeft(id) ? 'Gereden' : 'Afvinken', { aan: !!jacht?.heeft(id), lang: 'Afvinken als gereden' })}${ster('p', id)}${kijkA('p', id)}</div>
     ${sterren?.blok(id) || ''}
     ${jacht?.regel(id) || ''}
+    ${tijden?.blok(id) || ''}
     ${fotos?.piste(id) || ''}
     ${vlucht?.knop('p', id) || ''}
     <div class="maten">${maat('Lengte', meters(p.len))}${maat('Omlaag', getal(p.top - p.dal) + ' m')}${maat('Steilste stuk', Math.max(0, p.steil) + '%')}${maat('Bovenaan', getal(p.top) + ' m')}</div>
@@ -775,11 +778,11 @@ async function berekenDag(d, stil, opnieuw) {
   const af = u.delen.filter(x => x.soort === 'af'); u.lift = u.delen.filter(x => x.soort === 'lift').reduce((a, x) => a + x.t1 - x.t0, 0); u.hoog = Math.round(Math.max(0, ...h.filter(Number.isFinite))); u.lang = Math.max(0, ...af.map(x => x.m));
   const tot = (p.at(-1)?.[0] || 0) * 1000, nieuw = u.pistes.filter(i => D.pd.pistes[i].naam && !S.gereden.has(i) && gewistOp('ger', i) < tot); /* zelf uitgevinkt na die dag: niet terugzetten */ if (nieuw.length) { nieuw.forEach(i => { S.gereden.add(i); markeer('ger', i, false, undefined, tot); }); bewaar('gereden', [...S.gereden]); }
   if (eerste) vallen?.reken(d, u); // eerst: vallen in de lift tellen niet mee in het dagtotaal
-  if (!eerste) { if (u.delen.length) bewaar('dagdeel', { ...haal('dagdeel', {}), [d]: { n: tekst.length, af: u.afdalingen, liften: u.liften, daal: u.daal, m: u.m, top: +u.top.toFixed(1), p: [], r: REKEN } }); const r = { d, n: tekst.length, p, h, u }; if (!stil && d === Spoor.dag) Spoor.klaar = r; return r; } // de dagtotalen, de groep en de prestaties rekenen met het eerste gebied
+  if (!eerste) { if (u.delen.length) bewaar('dagdeel', { ...haal('dagdeel', {}), [d]: { n: tekst.length, af: u.afdalingen, liften: u.liften, daal: u.daal, m: u.m, top: +u.top.toFixed(1), p: [], r: REKEN } }); tijden?.na({ d, n: tekst.length, p, u }); const r = { d, n: tekst.length, p, h, u }; if (!stil && d === Spoor.dag) Spoor.klaar = r; return r; } // de dagtotalen, de groep en de prestaties rekenen met het eerste gebied
   const som = haal('dagsom', {}), nuN = stil ? spoorTekst(d).length : 0, later = stil && nuN !== tekst.length && som[d]?.n === nuN; // intussen rekende Mijn dag al met meer metingen
   if (u.delen.length && !later) { if (gewistOp('dag', d) < tot) markeer('dag', d, false, undefined, tot); som[d] = { n: tekst.length, af: u.afdalingen, liften: u.liften, daal: u.daal, m: u.m, top: +u.top.toFixed(1), sec: u.sec, hoog: u.hoog, lang: u.lang, tp: u.tp, w: u.wachten.filter(w => w != null), p: u.pistes.slice(0, 300), g: GB.id, val: vallen?.aantal(d), r: REKEN }; bewaar('dagsom', som); if (Date.parse(dag(new Date())) - Date.parse(d) < 10 * 864e5) samen.opDag(d); }
   if (tekst.length && dagHier(d)) { const l = u.delen.filter(x => x.soort === 'lift').map(x => Math.floor(nuSec(new Date(x.t0 * 1000)) / 60)); bewaar('lifttijd', { ...haal('lifttijd', {}), [d]: l.length ? [Math.min(...l), Math.max(...l)] : [] }); bewaar('liftrij', { ...haal('liftrij', {}), [d]: u.delen.filter(x => x.soort === 'lift').map((x, i) => [x.lift, u.wachten[i]]).filter(x => x[1] != null) }); /* per lift hoe lang je wachtte, voor je eigen reistijden (lifttijd.js); blijft op deze telefoon */ } // eerste en laatste lift, voor de prestaties. Niet in dagsom: dat gaat naar de groep
-  jacht?.na({ nieuw, d, stil }); const r = { d, n: tekst.length, p, h, u }; if (!stil && d === Spoor.dag) Spoor.klaar = r; return r;
+  jacht?.na({ nieuw, d, stil }); if (!later) tijden?.na({ d, n: tekst.length, p, u }); const r = { d, n: tekst.length, p, h, u }; if (!stil && d === Spoor.dag) Spoor.klaar = r; return r;
 }
 // de lijn van de dag: liften grijs, afdalingen donkerder naarmate je harder ging
 const TEMPO = [[7, '#dc8cff'], [12, '#bb4cf2'], [18, '#8f22cf'], [1e9, '#5f0f99']], LIFTLIJN = '#6b7a96';
@@ -811,7 +814,7 @@ async function toonDag() {
   tabAan('dag'); const ik = ++dagBeurt, d = Spoor.dag, vandaag = dag(new Date()), aan = spoorAan(), q = await berekenDag(d), { p, u } = q; if (ik !== dagBeurt || d !== Spoor.dag || S.tab !== 'dag') return false; const som = sommen()[d], ook = dagInGebied(d) ? dagGebieden(d).filter(g => g.id !== GB.id) : []; Spoor.u = u; Spoor.p = p; tekenDag(q);
   const t = s => klok(new Date(s * 1000));
   const rij = (x, i) => { const l = x.soort === 'lift' ? D.liften[x.lift] : null, namen = x.pistes?.filter(q => D.pd.pistes[q].naam) || [];
-    return `<button class="rij" data-do="dagstuk:${i}">${l ? vak(l.soort) : x.weg ? vak('bus') : x.soort === 'op' ? vak('lopen') : bord(namen.length ? kleurVan(D.pd.pistes[namen[0]]) : 'geen')}<span class="m"><b>${l ? esc(l.naam || SOORTNAAM[l.soort]) : x.weg ? 'Bus of auto' : x.soort === 'op' ? 'Omhoog, geen bekende lift' : esc(namen.slice(0, 2).map(q => D.pd.pistes[q].naam).join(', ') || 'Afdaling') + (namen.length > 2 ? ` en ${namen.length - 2} meer` : '')}</b><small>${x.weg ? `${meters(x.m)} over de weg, telt niet mee` : l || x.soort === 'op' ? `${getal(Math.abs(x.h1 - x.h0))} m ${x.h1 < x.h0 ? 'omlaag' : 'omhoog'}` : `${meters(x.m)}, ${getal(x.h0 - x.h1)} m omlaag, top ${kmu(x.top)}`}</small></span><span class="r cijfer">${t(x.t0)}</span></button>`; };
+    return `<button class="rij" data-do="dagstuk:${i}">${l ? vak(l.soort) : x.weg ? vak('bus') : x.soort === 'op' ? vak('lopen') : bord(namen.length ? kleurVan(D.pd.pistes[namen[0]]) : 'geen')}<span class="m"><b>${l ? esc(l.naam || SOORTNAAM[l.soort]) : x.weg ? 'Bus of auto' : x.soort === 'op' ? 'Omhoog, geen bekende lift' : esc(namen.slice(0, 2).map(q => D.pd.pistes[q].naam).join(', ') || 'Afdaling') + (namen.length > 2 ? ` en ${namen.length - 2} meer` : '')}${x.soort === 'af' && tijden?.merk(d, x) ? ' ' + tijden.merk(d, x) : ''}</b><small>${x.weg ? `${meters(x.m)} over de weg, telt niet mee` : l || x.soort === 'op' ? `${getal(Math.abs(x.h1 - x.h0))} m ${x.h1 < x.h0 ? 'omlaag' : 'omhoog'}` : `${meters(x.m)} in ${tijd(x.sec)}, ${getal(x.h0 - x.h1)} m omlaag, top ${kmu(x.top)}`}</small></span><span class="r cijfer">${t(x.t0)}</span></button>`; };
   const cijfers = u.delen.length ? { af: u.afdalingen, daal: u.daal, m: u.m, top: u.top } : som, extra = (n, w) => `<div class="rij stil kaal kort"><span class="m">${n}</span><span class="r cijfer"><b>${w}</b></span></div>`;
   const mist = !APP && aan && Spoor.gaten?.tussen(0, Date.now()), begon = aan && (Spoor.vanaf || p[0]?.[0]), knop = d === vandaag ? `<div class="kn">${aan && !APP ? '<button class="k hoofd" data-do="zak">Zakstand: zwart scherm</button>' : ''}<button class="k ${aan ? 'stop' : 'start'}" data-do="dagaan:${aan ? 0 : 1}">${aan ? 'Stop met bijhouden' : u.delen.length ? 'Ga verder' : 'Start'}</button></div>${APP ? aan ? `<p class="bij na">Loopt door met het scherm uit en stopt vanzelf ${nuSec() < 19 * 3600 ? 'om 19:00' : 'om middernacht'}.</p>` : '' : `<div id="dagscherm"></div><p class="bij na">${uitleg(navigator.userAgent)}${mist?.gemist ? ` Sinds het starten miste hij ${minuten(mist.gemist)}.` : ''}</p>`}` : '';
   toon(`<h2 class="hb">Mijn dag</h2>${vallen?.balk(d, cijfers?.af) || ''}
@@ -829,9 +832,9 @@ async function toonDag() {
     ${u.delen.length ? '<div id="dagfoto"></div>' : ''}<div id="dagjacht"></div><div id="dagfotos"></div>
     ${u.delen.length ? `<div class="acties">${knopA('speel', 'speel', 'Speel af', { lang: 'Speel je dag af op de kaart' })}${knopA('dagdeel', 'deel', 'Deel', { lang: 'Deel een plaatje of filmpje van je dag' })}${knopA('gpx', 'offline', 'GPX', { lang: 'Bewaar als GPX-bestand, voor Strava en andere apps' })}</div>
       ${vlucht?.knop('d') || ''}
-      ${dagGrafiek(q)}${dagTijd(q)}${rondjes?.dag(u) || ''}
+      ${tijden?.regel(d) || ''}${dagGrafiek(q)}${dagTijd(q)}${rondjes?.dag(u) || ''}
       <div class="groep">${extra('Langste afdaling', meters(u.lang))}${extra('Hoogste punt', getal(u.hoog) + ' m')}${extra('Gemiddelde snelheid', kmu(u.m / Math.max(1, u.sec)))}${extra('Liften', u.liften)}</div>
-      <h3 class="kopje">Verloop</h3><p class="bij">Tik op een stuk om het op de kaart te zien. Paars is waar je reed, donkerder is harder. Grijs is de lift.</p><div class="groep">${u.delen.map((x, i) => x.soort === 'op' && !x.weg && x.h1 - x.h0 < 80 ? '' : rij(x, i)).reverse().join('')}</div>
+      <h3 class="kopje">Verloop</h3><p class="bij">Tik op een afdaling voor je tijden en waar hij was. Paars is waar je reed, donkerder is harder. Grijs is de lift.</p><div class="groep">${u.delen.map((x, i) => x.soort === 'op' && !x.weg && x.h1 - x.h0 < 80 ? '' : rij(x, i)).reverse().join('')}</div>
       <div class="kn"><button class="k stop" data-do="dagwis">Wis deze dag</button></div><p class="bij na">Snelheid en hoogte zijn een schatting uit gps.</p>` : ''}
     ${camera?.rij() || ''}${invoer?.rij() || ''}`, { id: 'dag' }); if (!APP) schermTip();
   deelDag?.bij(d);
@@ -846,7 +849,7 @@ async function toonDag() {
 let dagBijT = Date.now(); const dagBij = () => { if (document.hidden || !spoorAan() || !samen.deeltTotalen() && !F.jacht || bladOp === 'dag' || S.speelStop || Date.now() - dagBijT < 600000) return; dagBijT = Date.now(); berekenDag(dag(new Date()), true); };
 // dagen waar na de laatste keer kijken nog metingen bij kwamen (de app loopt door met het scherm uit)
 let inhaalt = null; const dagInhaal = () => inhaalt ||= haalIn().finally(() => { inhaalt = null; }); // wie er tijdens het rekenen om vraagt wacht op dezelfde ronde
-async function haalIn() { for (const d of alleDagen()) { const t = spoorTekst(d); const som = sommen()[d]; if (t && (som?.n !== t.length || !som.p || som.r !== REKEN || dagHier(d) && !(haal('lifttijd', {})[d] && haal('liftrij', {})[d]))) await berekenDag(d, true, true); } }
+async function haalIn() { for (const d of alleDagen()) { const t = spoorTekst(d); const som = sommen()[d]; if (t && (som?.n !== t.length || !som.p || som.r !== REKEN || tijden?.mist(d, t.length) || dagHier(d) && !(haal('lifttijd', {})[d] && haal('liftrij', {})[d]))) await berekenDag(d, true, true); } }
 const dagPas = () => { if (Spoor.u.delen.length) { pas(Spoor.p.map(q => [q[1], q[2]]), 14.5); vallen?.gepast(); } };
 async function toonDagen() {
   const ik = ++dagBeurt, waar = bladOp + S.tab, even = setTimeout(() => melding('Even je dagen uitrekenen.', null, null, 3000), 500); await dagInhaal(); clearTimeout(even); if (ik !== dagBeurt || bladOp + S.tab !== waar) return; // je bent al ergens anders
@@ -1054,8 +1057,8 @@ const DOE = {
   puntweg: i => { S.punten.splice(+i, 1); bewaar('punten', S.punten); merk([]); sluit(); },
   deelplek: () => { const [lo, la] = bladOp === 'gps' && S.gps ? S.gps.ll : S.punt; const e = S.punten.find(p => afstand(p.ll, [lo, la]) < 3), n = bladOp === 'gps' ? '' : e?.naam || ''; deel(`${n || (bladOp === 'gps' ? 'Ik ben hier' : 'Hier spreken we af')}: ${la.toFixed(5)}, ${lo.toFixed(5)}\n${LINK}plek=${la.toFixed(5)},${lo.toFixed(5)}${n ? ',' + encodeURIComponent(n) : ''}`); },
   dag: async () => { Spoor.dag = dag(new Date()); if (await toonDag() !== false && !spoorAan()) dagPas(); }, dagkies: async d => { Spoor.dag = d; if (await toonDag() !== false) dagPas(); }, dagaan: v => spoorZet(v === '1'),
-  dagstuk: i => { const x = Spoor.u.delen[+i]; if (x.a == null) return; zetHalf(); tekenDag(Spoor.klaar, undefined, x); pas(Spoor.p.slice(x.a, x.b + 1).map(q => [q[1], q[2]]), 15.6); },
-  dagwis: async () => { const d = Spoor.dag, weg = () => { Spoor.gewist[d] = (Spoor.gewist[d] || 0) + 1; }; if (!await vraag('Deze dag wissen?', 'Je afdalingen, snelheden, foto\'s en notitie van deze dag verdwijnen uit de kaart.', { ok: 'Wis', gevaar: true })) return; weg(); if (spoorAan() && d === dag(new Date())) await spoorZet(false); weg(); if (APP) window.PistekaartApp.spoorWis(d); else localStorage.removeItem('pk.spoor.' + d); markeer('dag', d); const som = haal('dagsom', {}); delete som[d]; bewaar('dagsom', som); for (const g of GEBIEDEN) { const l = haal('dagdeel', {}, g.id); if (l[d]) { delete l[d]; bewaar('dagdeel', l, g.id); } } const ook = haal('dagook', {}); if (ook[d]) { delete ook[d]; bewaar('dagook', ook); } const lt = haal('lifttijd', {}); delete lt[d]; bewaar('lifttijd', lt); Spoor.klaar = null; Spoor.vol = false; vallen?.wis(d); samen.dagWeg(d); invoer?.wis(d); reis?.wis(d); await deelDag.wis(d); await fotos?.wis(d); toonDag(); },
+  dagstuk: i => { const x = Spoor.u.delen[+i]; if (x.a == null) return; zetHalf(); tekenDag(Spoor.klaar, undefined, x); pas(Spoor.p.slice(x.a, x.b + 1).map(q => [q[1], q[2]]), 15.6); tijden?.onder(+i); },
+  dagwis: async () => { const d = Spoor.dag, weg = () => { Spoor.gewist[d] = (Spoor.gewist[d] || 0) + 1; }; if (!await vraag('Deze dag wissen?', 'Je afdalingen, snelheden, foto\'s en notitie van deze dag verdwijnen uit de kaart.', { ok: 'Wis', gevaar: true })) return; weg(); if (spoorAan() && d === dag(new Date())) await spoorZet(false); weg(); if (APP) window.PistekaartApp.spoorWis(d); else localStorage.removeItem('pk.spoor.' + d); markeer('dag', d); const som = haal('dagsom', {}); delete som[d]; bewaar('dagsom', som); for (const g of GEBIEDEN) { const l = haal('dagdeel', {}, g.id); if (l[d]) { delete l[d]; bewaar('dagdeel', l, g.id); } } const ook = haal('dagook', {}); if (ook[d]) { delete ook[d]; bewaar('dagook', ook); } const lt = haal('lifttijd', {}); delete lt[d]; bewaar('lifttijd', lt); Spoor.klaar = null; Spoor.vol = false; vallen?.wis(d); tijden?.wis(d); samen.dagWeg(d); invoer?.wis(d); reis?.wis(d); await deelDag.wis(d); await fotos?.wis(d); toonDag(); },
   opslaan: () => { S.vol = false; S.laad = 0; poging = 0; bewaar('vol', null); offline(); overVers(); },
   instal: async () => { instal?.prompt(); await instal?.userChoice; instal = null; toonOver(); },
 };
@@ -1131,7 +1134,7 @@ function opKaart() {
     reis = maakReis({ $, D, S, Spoor, map, ml, toon, tabAan, icoon, bord, melding, leegte, knopA, dagModus, sluit, volgUit, dagNaam, dagInhaal, zoekers, hoogte, spoorTekst: spoorHier, kmu, deelDag, bladOp: () => bladOp, dagen: toonDagen, open: d => DOE.dagkies(d) }); Object.assign(DOE, reis.DOE);
     vallen = maakVallen({ $, D, S, Spoor, map, samen, spoorAan, toon, toonDag, melding, schakel, knopA, tip, kop, maat, pas, zetHalf, zetLaag, dagPas, dagen: toonDagen, midden, merk, tabAan, dagNaam, kmu, volgUit, bladOp: () => bladOp, groepVers: () => groepVers() }); Object.assign(DOE, vallen.DOE);
     invoer = maakInvoer({ toon, melding, icoon, tip, tabAan, dagNaam, bladOp: () => bladOp, spoorTekst, spoorSchrijf, kmu, cijfersVan, open: d => DOE.dagkies(d) }); Object.assign(DOE, invoer.DOE);
-    topscherm = maakTopscherm({ $, ml, map, D, Spoor, pas, zetHalf, tekenDag, zoekers, pnaam, bord, kleurVan, bladOp: () => bladOp, toonDag, versNaast: invoer.versNaast, stil: () => matchMedia('(prefers-reduced-motion: reduce)').matches }); Object.assign(DOE, topscherm.DOE);
+    topscherm = maakTopscherm({ $, ml, map, D, Spoor, pas, zetHalf, tekenDag, zoekers, pnaam, bord, kleurVan, bladOp: () => bladOp, toonDag, versNaast: invoer.versNaast, stil: () => matchMedia('(prefers-reduced-motion: reduce)').matches }); Object.assign(DOE, topscherm.DOE); tijden = maakTijden({ $, D, S, map, Spoor, toon, bord, kop, icoon, kleurVan, pnaam, dagNaam, zetKeuze, pas, leegte, bladOp: () => bladOp, toonDag, open: (t, id) => DOE.open(t, id) }); Object.assign(DOE, tijden.DOE); window.kaartTest.tijden = tijden;
     camera = maakCamera({ toon, melding, icoon, tip, tabAan, bladOp: () => bladOp, spoorTekst: () => { spoorSchrijf(); return spoorTekst(dag(new Date())); }, fotos: () => fotos && { neemFotos: fotos.neemFotos, kies: DOE.fotokies, toon: DOE.fotos, leesFoto, gpsUitGpmf } }); Object.assign(DOE, camera.DOE);
     zetStations(D.pd.pistes); wens = maakWens({ $, D, S, R, net, stand, toon, melding, bord, pnaam, tip, sneeuw: () => sneeuw.wens, routeModus, opties, plek, merk, startGps, zetRoute, bladOp: () => bladOp, doe: d => DOE[d](), ster: id => sterren?.wens(id) }); Object.assign(DOE, wens.DOE);
     rondjes = maakRondjes({ $, D, S, R, Spoor, map, net, stand, toon, tabAan, melding, bord, vak, kop, tip, leegte, seg, pas, plek, merk, pnaam, kleurVan, SOORTNAAM, routeModus, opties, samen, versheid, dagNaam, volg: VOLG, zetKeuze, zetHalf, tekenDag, startGps, wens: () => wens, bladOp: () => bladOp }); Object.assign(DOE, rondjes.DOE); window.kaartTest.rondjes = rondjes;
