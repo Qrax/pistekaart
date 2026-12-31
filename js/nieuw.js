@@ -9,7 +9,7 @@ import { hoe } from './meldingen.js';
 import { themaKeuze, kiesThema, isDonker } from './thema.js';
 import { GB, GEBIEDEN } from './gebied.js';
 import { feedbackRij } from './feedbackscherm.js';
-export const NIEUW = 31; // elke update met iets nieuws: een hoger, en hieronder een blokje uit(nummer, [...]) erbij
+export const NIEUW = 32; // elke update met iets nieuws: een hoger, en hieronder een blokje uit(nummer, [...]) erbij
 
 export function maakNieuw(x) {
   const { $, D, S, F, toon, vak, icoon, doe, wacht } = x, el = $('#tour'); let i = -1, terug = null;
@@ -28,7 +28,9 @@ export function maakNieuw(x) {
   const linga = async s => { doe('open:p:' + piste().id); await wacht(500); document.querySelector(s)?.scrollIntoView({ block: 'center' }); };
   // elk onderdeel weet in welke update het kwam. De laatste update staat voorop en daarbinnen het belangrijkste eerst: in die volgorde laat Harry het zien
   const uit = (v, l) => l.map(q => Object.assign(q, { v }));
-  const ALLES = [...uit(31, [
+  const ALLES = [...uit(32, [
+    ['let', '#e08600', 'Mijn dag blijft lopen', 'Sluit je telefoon de app, dan gaat hij meestal vanzelf verder en zegt wat er mist. Tik bij Mijn dag op Laat Mijn dag doorlopen, dan gebeurt het minder.', '[data-do="achter"], [data-do^="dagaan:"]', () => doe('tab:dag'), () => APP && !!window.PistekaartApp?.spoorGat],
+  ]), ...uit(31, [
     ['groep', '#0071e3', 'Waar reed iedereen', 'De hele groep op de kaart, elk in een eigen kleur. Tik op een naam voor alleen die lijn. Je vindt het bij Groep, en je kunt het delen als plaatje of filmpje.', '.gdwie, [data-do^="gdkaart"]', () => samen('gdkaart'), inGroep],
   ]), ...uit(30, [
     ['rij', '#c8102e', 'Drukte bij de liften', 'Op de kaart staat hoe lang de rij bij een lift ongeveer is. Een rand van streepjes is een verwachting. Je route rekent ermee, en bij Meer staat waar het rustig is.', '[data-do^="open:l:"] .rijr, [data-do="rijlaagd"]', () => doe('drukte'), () => x.kan('drukte')],

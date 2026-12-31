@@ -16,7 +16,7 @@ export function maakHelpscherm(x) {
   const { $, D, S, GB, net, toon, melding, icoon, schakel, doe, kan, deel } = x, wacht = ms => new Promise(r => setTimeout(r, ms));
   let van = null, l = [], nr = 0; // l = het gesprek, het nieuwste eerst
   const ios = /iP(?:hone|ad|od)/.test(navigator.userAgent), ai = () => x.ai?.vraagHarry ? x.ai.aiStand?.() ?? 'ja' : 'uit';
-  const k = () => ({ app: APP, ios, stand: !!GB.stand, bus: !!net()?.bus, sat: !!GB.satelliet, winterfoto: !!GB.winterfoto, cams: !!GB.cams, tel: !!GB.tel, rij: !!GB.schil, deel: RIJ_DELEN, ch: GB.hulp === 'ch', gebied: GB.naam, groep: !!G.sleutel, thuis: !!S.thuis, push: kanServer(), mb: S.apk > 1 ? Math.round(S.apk / 1e6) : 0, stapmeld: !!window.PistekaartApp?.routeZet, koppel: !!window.PistekaartApp?.cameraKan && window.PistekaartApp.cameraKan() !== 'nee', weer: kan('weer'), meer: kan('meer'), feedback: kan('feedback'), ai: ['ja', 'vraag'].includes(ai()) });
+  const k = () => ({ app: APP, ios, stand: !!GB.stand, bus: !!net()?.bus, sat: !!GB.satelliet, winterfoto: !!GB.winterfoto, cams: !!GB.cams, tel: !!GB.tel, rij: !!GB.schil, deel: RIJ_DELEN, ch: GB.hulp === 'ch', gebied: GB.naam, groep: !!G.sleutel, thuis: !!S.thuis, push: kanServer(), mb: S.apk > 1 ? Math.round(S.apk / 1e6) : 0, achter: !!window.PistekaartApp?.achterMag, stapmeld: !!window.PistekaartApp?.routeZet, koppel: !!window.PistekaartApp?.cameraKan && window.PistekaartApp.cameraKan() !== 'nee', weer: kan('weer'), meer: kan('meer'), feedback: kan('feedback'), ai: ['ja', 'vraag'].includes(ai()) });
 
   // ---------- wat je vroeg en Harry niet wist: alleen op deze telefoon
   const open_ = () => haal('hulpvragen', []), zetOpen = q => bewaar('hulpvragen', q.slice(0, MAX));
