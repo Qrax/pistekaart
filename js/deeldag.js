@@ -137,7 +137,9 @@ function tekenLijst(g, v, { kop, rij, extra, wint }) {
   const { y, h, rij: rh, dubbel, rijen } = v, vak = dubbel ? 444 : 936, let_ = Math.round(Math.min(dubbel ? 28 : 34, rh * .6)), kol = dubbel ? kop.slice(0, 2) : kop, naam = dubbel ? 214 : 250, stap = (vak - naam) / kol.length; let r = rij; if (r.length > 24) r = [...r.slice(0, 23), { naam: `en ${rij.length - 23} anderen`, cel: [] }];
   g.fillStyle = '#0a1630'; g.fillRect(0, y, 1080, h); g.font = `700 ${let_}px ${LETTER}`; const w0 = Math.max(...r.map(q => q.cel[0] ? g.measureText(q.cel[0].t).width : 0));
   for (let b = 0; b < (dubbel ? 2 : 1); b++) {
-    const x0 = 72 + b * 492; kol.forEach(([n, e], i) => tekst(g, `${n} ${e === 'keer' ? '' : e}`.trim(), x0 + naam + (i + 1) * stap, y + 46, dubbel ? '500 21px' : '500 23px', 'rgba(255,255,255,.66)', 'right'));
+    const x0 = 72 + b * 492; kol.forEach(([n, e], i) => { // de eenheid onder de naam: naast elkaar liepen zes kolommen in elkaar over
+      const x = x0 + naam + (i + 1) * stap; let k = dubbel ? 22 : 24; do g.font = `600 ${k}px ${LETTER}`; while (g.measureText(n).width > stap - 14 && --k > 14); tekst(g, n, x, y + 31, `600 ${k}px`, 'rgba(255,255,255,.8)', 'right'); if (e && e !== 'keer') tekst(g, e, x, y + 56, '500 21px', 'rgba(255,255,255,.55)', 'right');
+    });
     if (wint && !b) { g.beginPath(); g.arc(x0 + 9, y + 38, 9, 0, 7); g.fillStyle = GOUD; g.fill(); tekst(g, 'de hoogste', x0 + 28, y + 46, dubbel ? '500 21px' : '500 24px', 'rgba(255,255,255,.66)'); }
     r.slice(b * rijen, (b + 1) * rijen).forEach((q, i) => {
       const my = y + 66 + (i + .5) * rh, ty = my + let_ * .35, s = rh * .38; if (i) { g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(x0, y + 66 + i * rh, vak, 1.5); }
